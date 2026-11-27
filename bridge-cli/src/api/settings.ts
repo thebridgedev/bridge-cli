@@ -37,6 +37,8 @@ export interface SignInSettings {
   /** Each provider's saved credentials as a console sees them, never the secret, and the return address to register. */
   readonly providers?: Readonly<Record<string, ProviderView>>;
   readonly signUp: boolean;
+  /** Sign-up's terms line: on by default; absent from a server before it, which means on. */
+  readonly signUpTerms?: boolean;
   readonly signUpPlan: string | null;
   readonly lifetimes: { readonly accessTokenSeconds: number; readonly sessionIdleSeconds: number; readonly sessionAbsoluteSeconds: number | null };
   readonly password: Readonly<Record<string, unknown>>;
@@ -125,6 +127,7 @@ export interface SignInSettingsFields {
   tools?: Partial<ToolsSettings>;
   passkeyOffer?: { afterSignIn?: boolean; automatic?: boolean };
   signInWith?: 'email' | 'username';
+  signUpTerms?: boolean;
 }
 
 /** A passkey of one User, as the app's admins see it: never a key. */

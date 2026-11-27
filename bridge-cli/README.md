@@ -133,6 +133,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `app tools` · `app tools set --any-assistant on\|off --assistant <id>... --short-code on\|off` | Assistants and CLI: which AI assistants may connect to your MCP endpoints (any, by default) and sign-in with a short code (off by default). Browser sign-in for your CLI and MCP sign-in are always on |
 | `app mcp list` · `add <url>` · `remove <url>` | Extra MCP endpoints on other domains; those on your app's own addresses need nothing |
 | `user connections <email\|id>` · `user disconnect <email\|id> [<id>\|--all]` · `user sign-out-everywhere <email\|id>` | A user's connected tools (your CLI, AI assistants), for the app's admins: disconnect one or all, or end every session (`--dry-run`, `--yes`). Also `users` |
+| `auth terms-line [on\|off]` | Sign-up's terms line, "By continuing you accept the Terms of Service and Privacy Policy": on (the default) or off, and whether the links it needs are set |
 | `event list` | The app's event log, newest first |
 | `tenant` · `user` · `token` | The 0.x forms of `workspace`, `member` and `key`, with `--dry-run` on deletes |
 | `flag toggle` · `schedule set` · `schedule clear` · `export` · `import` | A flag's state at a time, and flags as code |
