@@ -70,7 +70,8 @@ const BRIDGE_LOGO = `<svg viewBox="0 0 818 148" xmlns="http://www.w3.org/2000/sv
 /**
  * The pages' look: the dashboard's (its theme's tokens, light mode), so the last
  * page of a sign-in looks like the approval page before it. Its tokens as plain hex, the dashboard's card
- * (rounded-lg, border, shadow-sm, p-6 header), and Inter when the machine has it: nothing is fetched, ever. The page
+ * (rounded-lg, border, shadow-sm, p-6 header), and its font: the font stack the dashboard renders (Tailwind's font-sans,
+ * the system's own sans-serif), named in the same order; nothing is fetched, ever. The page
  * runs no script and loads nothing: the styles are inline and the logo is inline SVG, which {@link PAGE_HEADERS}' policy
  * enforces.
  */
@@ -92,7 +93,7 @@ const SHARED_STYLES = `
   * { box-sizing: border-box; }
   html { background: var(--background); }
   body {
-    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
     background: var(--background);
     color: var(--foreground);
     display: flex;

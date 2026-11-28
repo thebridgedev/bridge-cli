@@ -260,7 +260,9 @@ describe("the browser's pages (TBP-829)", () => {
     // The dashboard's look: its tokens, its card and its font, with the logo inline.
     expect(page.body).toContain('--foreground: #020617');
     expect(page.body).toContain('--radius: 0.625rem');
-    expect(page.body).toContain('font-family: Inter, ui-sans-serif');
+    // The dashboard's font stack (Tailwind's font-sans: it loads Inter but never applies it), named the same, in the same order.
+    expect(page.body).toContain('font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";');
+    expect(page.body).not.toContain('Inter');
     expect(page.body).toContain('aria-label="The Bridge"');
     expect(loadsSomething(page.body)).toEqual([]);
     // The code never shows on the page.
