@@ -46,7 +46,7 @@ const VERIFY_INTRO = 'Run the terminal checks. If you have a browser tool, run t
 describe('the 1.0 guides name only what 1.0 has', () => {
   it('there are guides to check', () => {
     expect(GUIDES.map(name).sort()).toEqual(
-      ['auth-master-integration-prompt.md', 'billing/master.md', 'decisions/feature-control.md', 'decisions/going-live.md', 'decisions/login.md', 'decisions/look-and-feel.md', 'decisions/payments.md', 'decisions/roles.md', 'decisions/teams.md', 'fit-together.md', 'flags/master.md', 'integration-success.md', 'mechanisms.md', 'orientation.md'].sort(),
+      ['auth-master-integration-prompt.md', 'billing/master.md', 'decisions/feature-control.md', 'decisions/going-live.md', 'decisions/login.md', 'decisions/look-and-feel.md', 'decisions/payments.md', 'decisions/roles.md', 'decisions/teams.md', 'fit-together.md', 'flags/master.md', 'integration-success.md', 'mcp-and-cli.md', 'mechanisms.md', 'orientation.md'].sort(),
     );
   });
 
