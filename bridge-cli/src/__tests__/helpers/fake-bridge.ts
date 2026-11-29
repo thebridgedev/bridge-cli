@@ -134,6 +134,8 @@ export function createFakeBridge() {
   /** Each User's passkeys, by `<app>/<user>` (TBP-861), and the provider credentials saved, by `<app>/<provider>`. */
   const userPasskeyLists = new Map<string, Json[]>();
   const savedSecrets = new Map<string, Json>();
+  /** Users deleted from an app (TBP-985), by `<app>/<user>`. */
+  const deletedUsers = new Set<string>();
   /** Each User's connected tools (TBP-854) by `<app>/<user>`, and how many browser sessions they have. */
   const userConnectionLists = new Map<string, Json[]>();
   const browserSessions = new Map<string, number>();
@@ -579,6 +581,17 @@ export function createFakeBridge() {
         return json(204, undefined);
       }
       return notFound();
+    }
+    // Deleting a User from the app (TBP-985): a preview, then the delete; `owner-1` is a workspace's last Owner.
+    const deleteAt = /^\/users\/([^/]+)(\/deletion-preview)?$/.exec(rest);
+    if (service === 'accounts' && deleteAt !== null && (method === 'DELETE' || deleteAt[2] !== undefined)) {
+      const who = deleteAt[1] as string;
+      if (deletedUsers.has(`${appId}/${who}`)) return notFound();
+      const lastOwner = who === 'owner-1';
+      if (method === 'GET') return json(200, { user: who, email: lastOwner ? 'owner@acme.example' : 'anna@acme.example', workspaces: [{ id: 'w-1', name: 'Marketing', role: lastOwner ? 'OWNER' : 'MEMBER', lastOwner }] });
+      if (lastOwner) return json(409, { message: 'owner@acme.example is the last Owner of the workspace "Marketing".' });
+      deletedUsers.add(`${appId}/${who}`);
+      return json(200, { deleted: true, user: who, workspaces: 1 });
     }
     // A User's passkeys (TBP-861).
     const passkeyAt = /^\/users\/([^/]+)\/passkeys(?:\/([^/]+))?$/.exec(rest);

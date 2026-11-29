@@ -126,6 +126,17 @@ describe("a user's connected tools", () => {
     expect(fake.browserSessions(appId, 'user-1')).toBe(0);
   });
 
+  it('deletes a user with --yes after showing what goes; a last Owner is refused before anything is sent (TBP-985)', async () => {
+    expect((await cli.run(['user', 'delete', 'user-1', '--dry-run'])).data).toEqual({ dryRun: true, user: 'anna@acme.example', workspaces: [{ id: 'w-1', name: 'Marketing', role: 'MEMBER' }], lastOwnerOf: [] });
+    expect((await cli.run(['user', 'delete', 'user-1'])).error).toMatchObject({ code: 'invalid', message: expect.stringContaining('--yes') });
+    expect(last('DELETE', '/users/user-1')).toBeUndefined();
+    expect((await cli.run(['user', 'delete', 'owner-1', '--yes'])).error).toMatchObject({ code: 'conflict', message: expect.stringContaining('last Owner of Marketing') });
+    expect(last('DELETE', '/users/owner-1')).toBeUndefined();
+    expect((await cli.run(['users', 'delete', 'user-1', '--yes'])).data).toMatchObject({ deleted: true, user: 'anna@acme.example' });
+    expect(last('DELETE', '/users/user-1')).toBeDefined();
+    expect((await cli.run(['user', 'delete', 'user-1', '--yes'])).error).toMatchObject({ code: 'not-found' });
+  });
+
   it('says an older server does not list them', async () => {
     fake.beOlderServer();
     expect((await cli.run(['user', 'connections', 'user-1'])).error).toMatchObject({ code: 'not-offered' });

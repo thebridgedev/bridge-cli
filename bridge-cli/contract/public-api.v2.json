@@ -14,6 +14,8 @@
     {"method": "DELETE", "path": "/v2/accounts/apps/{appId}/roles/{roleId}", "public": false, "callers": ["person", "service:mcp"], "privilege": "roles:delete", "fields": [], "requires": ["workspace"]},
     {"method": "PATCH", "path": "/v2/accounts/apps/{appId}/roles/{roleId}", "public": false, "callers": ["person", "service:mcp"], "privilege": "apps.settings:manage", "fields": ["description", "isDefault", "key", "name", "privileges"], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/accounts/apps/{appId}/users", "public": false, "callers": ["person", "service:mcp"], "privilege": "accounts.members:read", "fields": [], "requires": ["workspace"]},
+    {"method": "DELETE", "path": "/v2/accounts/apps/{appId}/users/{userId}", "public": false, "callers": ["person", "service:mcp"], "privilege": "users:delete", "fields": [], "requires": ["recent-sign-in", "workspace"]},
+    {"method": "GET", "path": "/v2/accounts/apps/{appId}/users/{userId}/deletion-preview", "public": false, "callers": ["person", "service:mcp"], "privilege": "users:delete", "fields": [], "requires": ["workspace"]},
     {"method": "POST", "path": "/v2/accounts/apps/{appId}/users/{userId}/resume", "public": false, "callers": ["person", "service:mcp"], "privilege": "accounts.members:write", "fields": [], "requires": ["workspace"]},
     {"method": "POST", "path": "/v2/accounts/apps/{appId}/users/{userId}/suspend", "public": false, "callers": ["person", "service:mcp"], "privilege": "accounts.members:write", "fields": [], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/accounts/apps/{appId}/workspaces", "public": false, "callers": ["person", "service:mcp"], "privilege": "accounts.members:read", "fields": [], "requires": ["workspace"]},

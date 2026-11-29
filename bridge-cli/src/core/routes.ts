@@ -138,6 +138,8 @@ export const ROUTES = {
   privilegesUpdate: r('PATCH', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
   privilegesDelete: r('DELETE', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
   usersList: r('GET', 'accounts', '/apps/{appId}/users', 'person'),
+  usersDeletionPreview: r('GET', 'accounts', '/apps/{appId}/users/{userId}/deletion-preview', 'person'),
+  usersDelete: r('DELETE', 'accounts', '/apps/{appId}/users/{userId}', 'person'),
   workspacesList: r('GET', 'accounts', '/apps/{appId}/workspaces', 'person'),
   workspacesGet: r('GET', 'accounts', '/apps/{appId}/workspaces/{workspaceId}', 'person'),
   workspacesCreate: r('POST', 'accounts', '/apps/{appId}/workspaces', 'person'),

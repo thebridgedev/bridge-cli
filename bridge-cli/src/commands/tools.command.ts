@@ -227,6 +227,24 @@ export function registerToolsCommands(program: Command, deps: Deps): void {
       }),
     );
   user
+    .command('delete <user>')
+    .description('Delete a person from the app, by email or user id: their account, every workspace membership, every session and connected tool (which stop within seconds), and the copies Bridge keeps of them. There is no undo')
+    .option('--dry-run', 'Say what would be deleted (their workspaces and role in each), and change nothing')
+    .option('--yes', 'Confirm')
+    .action(
+      action(deps, async (ctx, who: string, opts: { dryRun?: boolean; yes?: boolean }) => {
+        const { c, appId, user: found } = await userOf(ctx, who);
+        const preview = (await c.person<{ user: string; email: string; workspaces: { id: string; name: string | null; role: string; lastOwner: boolean }[] }>('usersDeletionPreview', { params: { appId, userId: found.id } })).body;
+        const lastOwnerOf = preview.workspaces.filter((each) => each.lastOwner).map((each) => each.name ?? each.id);
+        const view = { user: preview.email, workspaces: preview.workspaces.map((each) => ({ id: each.id, name: each.name, role: each.role })), lastOwnerOf };
+        if (opts.dryRun === true) return ctx.io.result({ dryRun: true, ...view });
+        if (lastOwnerOf.length > 0) throw new CliError('conflict', `${preview.email} is the last Owner of ${lastOwnerOf.join(', ')}: make someone else Owner there first. Nothing was deleted.`);
+        if (opts.yes !== true) throw new CliError('invalid', 'Deleting a user needs --yes. `--dry-run` shows what would be deleted first. Nothing was changed.');
+        const answer = (await c.person<{ deleted: boolean; workspaces: number }>('usersDelete', { params: { appId, userId: found.id } })).body;
+        ctx.io.result({ deleted: answer.deleted, ...view });
+      }),
+    );
+  user
     .command('sign-out-everywhere <user>')
     .description('End every session of the user: browser sign-ins and every connected tool. They sign in again')
     .option('--yes', 'Confirm')
