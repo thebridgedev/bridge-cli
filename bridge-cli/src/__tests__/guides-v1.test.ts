@@ -126,6 +126,16 @@ describe('the look guide (TBP-831)', () => {
   });
 });
 
+// A cold assistant (TBP-292, 29 Nov) followed this guide into an app with no default sign-in return: every sign-up stopped at its last step.
+describe('the main setup guide gives the app a default sign-in return (TBP-292 cold run)', () => {
+  it('names the step by CLI 1.0 and by MCP', () => {
+    const text = read(join(PROMPTS, 'auth-master-integration-prompt.md'));
+    expect(text).toMatch(/bridge app address add [^`\n]+\/auth\/callback --use sign-in-return/);
+    expect(text).toMatch(/bridge app default-return [^`\n]+\/auth\/callback/);
+    expect(text).toContain('defaultCallbackUri');
+  });
+});
+
 describe('the registries', () => {
   it('guide-coverage.json lists the 1.0 frameworks only, with features the guide command knows', () => {
     const coverage = JSON.parse(read(join(PROMPTS, 'guide-coverage.json'))) as { frameworks: Record<string, string[]>; noPluginYet: string[] };
