@@ -28,6 +28,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or run every c
 | Read the app: issuer, addresses (Step 3) | `get_app`, `get_environment_info` (`issuer`) | `bridge app get` |
 | Read the sign-in methods (Step 3) | `get_auth_config` | `bridge auth config` |
 | Write the issuer into `.env` and add the dev address (Step 3b) | `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
+| Give the app its default sign-in return (Step 3b) | `update_app` (`defaultCallbackUri`: `<dev address>/auth/callback`) | `bridge app address add <dev address>/auth/callback --use sign-in-return`, then `bridge app default-return <dev address>/auth/callback` |
 | Add one more address (Step 3b) | `update_app` (`allowedOrigins` replaces the whole list: send every origin) | `bridge app address add <url> --use browser-origin` / `--use email-links` |
 | This prompt | `get_integration_guide` (topic `master`) | `bridge guide` |
 | A per-framework guide (Step 4) | `get_integration_guide` (topic `integration`, then `auth`) with the framework | `bridge guide <framework>`, then `bridge guide <framework> sdk-auth` |
@@ -135,6 +136,15 @@ bridge app setup --url <dev address>
 ```
 
 This writes the app's issuer into `.env` (as `PUBLIC_BRIDGE_ISSUER`, what bridge-svelte reads; `--var <name>` writes another name, `--dotenv <file>` another file), and adds the address as a **browser origin** and `<address>/auth` as the **email-links address**. Running it again changes nothing. For every further address:
+
+Then give the app its **default sign-in return**, always. Finishing a sign-up, an invite or a passkey link signs the person in through it; an app without one (an app made with `create_app` or `bridge app create` has none) refuses the last step of every sign-up with `redirect_uri is required: the app has no default sign-in return`. bridge-svelte serves it at `/auth/callback`:
+
+```bash
+bridge app address add <dev address>/auth/callback --use sign-in-return
+bridge app default-return <dev address>/auth/callback
+```
+
+(MCP: `update_app` with `defaultCallbackUri`, which also registers it as a sign-in return.) Production addresses later, the default return included:
 
 ```bash
 bridge app address add https://app.example.com --use browser-origin
