@@ -122,6 +122,11 @@ export function createFakeBridge() {
   const holders = new Map<string, number>();
   const brandings = new Map<string, Json>();
   const signInSettings = new Map<string, Json>();
+  /** The lock-out dry run's answer, what it was asked, the second-step resets made, and whether texts are refused (TBP-848). */
+  let dryRunAnswer: Json = { total: 0, mfaOn: false, ready: { count: 0, users: [] }, emailCode: { count: 0, users: [] }, setUp: { count: 0, users: [] }, lockedOut: { count: 0, users: [] }, notSignedUp: 0 };
+  const dryRuns: Json[] = [];
+  const secondStepResets: string[] = [];
+  let textsRefused = false;
   const eventLogs = new Map<string, Json[]>();
   const senders = new Map<string, Json | null>();
   const schedules = new Map<string, Json[]>();
@@ -134,6 +139,16 @@ export function createFakeBridge() {
   const flagged = new Map<string, Json[]>();
   /** Sign-ups of one's own per app, flagged or not, for the counts (TBP-83). */
   const signUpTotals = new Map<string, number>();
+  /** Each User's passkeys, by `<app>/<user>` (TBP-861), and the provider credentials saved, by `<app>/<provider>`. */
+  const userPasskeyLists = new Map<string, Json[]>();
+  const savedSecrets = new Map<string, Json>();
+  /** Users deleted from an app (TBP-985), by `<app>/<user>`. */
+  const deletedUsers = new Set<string>();
+  /** Each User's connected tools (TBP-854) by `<app>/<user>`, and how many browser sessions they have. */
+  const userConnectionLists = new Map<string, Json[]>();
+  const browserSessions = new Map<string, number>();
+  /** A server from before Assistants and CLI: no `tools`, no `mcp`, no connections routes. */
+  let olderServer = false;
   /** Invites by `bridge/<workspace>` (the developer's own) or `<app>/<workspace>`. */
   const invites = new Map<string, Json[]>();
   /** Why Bridge refuses to send invites now: no email-links address, or too many. */
@@ -146,7 +161,39 @@ export function createFakeBridge() {
     return map.get(app) as T;
   };
 
+  /** What Identity and Access knows for TBP-872: whether the password rules are at least Recommended and how many users must choose a new one. */
+  const production = new Map<string, Json>();
+  /** How many passkeys each app's users made on its main address's domain. */
+  const passkeys = new Map<string, number>();
+  const domainOf = (origin: string | null): string | null => (origin === null ? null : new URL(origin).hostname.split('.').slice(-2).join('.'));
+  const isLocal = (origin: string | null) => origin !== null && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(origin);
+  /** The app's "Your app" settings, kept on the record; an app made by `addApp` has none until read, and then production with no main address. */
+  function yourAppOf(app: Json): Json {
+    if (app['yourApp'] === undefined) app['yourApp'] = { mode: 'production', main: null, signIn: { location: 'hosted', path: '/auth/login', returnPath: '/auth/oauth-callback', emailLinks: null } };
+    return app['yourApp'] as Json;
+  }
+  const productionRules = (main: string | null) => [
+    { rule: 'main-address-is-a-real-website', text: 'Main address is a real website', passes: main !== null && !isLocal(main) && /^https:/.test(main) },
+    { rule: 'password-rules-at-least-recommended', text: 'Password rules at least Recommended', passes: null as boolean | null },
+  ];
+  function withYourApp(app: Json): Json {
+    const mine = yourAppOf(app);
+    const main = mine['main'] as string | null;
+    const choices = (app['addresses'] as { url: string; uses: string[] }[]).filter((each) => each.uses.includes('browser-origin') && !each.url.includes('*')).map((each) => each.url);
+    const { mcp, ...rest } = app;
+    const related = (mine['relatedOrigins'] as Json | null | undefined) ?? null;
+    const file = related === null || main === null ? null : { url: `https://${domainOf(main)}/.well-known/webauthn`, body: { origins: [...(related['origins'] as string[]), ...(related['hosted'] === true ? ['https://auth.bridge.test'] : [])] } };
+    return { ...rest, yourApp: { mode: mine['mode'], main, mainChoices: choices, passkeyDomain: domainOf(main), signIn: { ...(mine['signIn'] as Json), emailLinksOpenOn: null }, productionRules: productionRules(main), relatedOrigins: related === null ? null : { ...related, file, labelLimit: 5 }, ...(olderServer ? {} : { mcp: mcp ?? [] }) } };
+  }
+
   let signInPage: string | null = null;
+  /** Sign-in with a short code (RFC 8628): off until a test switches it on, as an app's `tools.shortCode`. */
+  let deviceCodes = false;
+  interface DeviceGrant { userCode: string; status: 'pending' | 'approved' | 'denied' | 'used'; session: Omit<Session, 'ended'> | null; expiresAt: number; slowDown: number }
+  const deviceGrants = new Map<string, DeviceGrant>();
+  /** Called on each poll: what a test does on the other device meanwhile. */
+  let onDevicePoll: ((userCode: string, polls: number) => void) | null = null;
+  let devicePolls = 0;
   /** What the server's protected resource metadata names as its issuer, when a test changes it. */
   let protectedResourceIssuer: string | null = null;
 
@@ -155,6 +202,12 @@ export function createFakeBridge() {
     const document = JSON.parse(text) as Json;
     // Listed only for an app whose page signs in for programs: the page and where its sign-in requests start.
     if (signInPage !== null) Object.assign((document['bridge_endpoints'] as Json)['2'] as Json, { sign_in_page: signInPage, sign_in_requests: `${V2}/identity-access/apps/${BRIDGE_APP}/sign-in-requests` });
+    if (deviceCodes) {
+      const at = `${V2}/identity-access/apps/${BRIDGE_APP}/device-authorization`;
+      document['device_authorization_endpoint'] = at;
+      document['grant_types_supported'] = [...(document['grant_types_supported'] as string[]), 'urn:ietf:params:oauth:grant-type:device_code'];
+      Object.assign((document['bridge_endpoints'] as Json)['2'] as Json, { device_authorization: at, device_request: `${V2}/identity-access/apps/${BRIDGE_APP}/device/request` });
+    }
     return document;
   }
 
@@ -250,8 +303,41 @@ export function createFakeBridge() {
       found.used = true;
       return json(200, issue(found.session));
     }
+    if (body['grant_type'] === 'urn:ietf:params:oauth:grant-type:device_code') {
+      const grant = deviceGrants.get(String(body['device_code']));
+      if (!grant) return json(400, { error: 'invalid_grant', error_description: 'The device code is not valid.' });
+      devicePolls += 1;
+      onDevicePoll?.(grant.userCode, devicePolls);
+      if (grant.slowDown > 0) {
+        grant.slowDown -= 1;
+        return json(400, { error: 'slow_down', error_description: 'Polling too fast.' });
+      }
+      if (grant.status === 'used') return json(400, { error: 'invalid_grant', error_description: 'This code was already used.' });
+      if (grant.status === 'denied') return json(400, { error: 'access_denied', error_description: 'The sign-in was denied.' });
+      if (clock >= grant.expiresAt) return json(400, { error: 'expired_token', error_description: 'The code expired.' });
+      if (grant.status === 'pending' || grant.session === null) return json(400, { error: 'authorization_pending', error_description: 'Waiting for approval.' });
+      grant.status = 'used';
+      const sessionId = id('session');
+      sessions.set(sessionId, { ...grant.session, ended: false });
+      return json(200, issue(sessionId), { 'cache-control': 'no-store' });
+    }
     return json(400, { error: 'unsupported_grant_type' });
   }
+
+  function deviceAuthorization(body: Json): Response {
+    if (!deviceCodes) return json(400, { error: 'unauthorized_client', error_description: 'This app does not allow sign-in with a short code. Sign in through the browser.' });
+    if (body['client_id'] !== undefined && body['client_id'] !== BRIDGE_APP) return json(400, { error: 'invalid_client' });
+    const deviceCode = `dc-${secret()}`;
+    const userCode = 'WDJB-MJHT';
+    deviceGrants.set(deviceCode, { userCode, status: 'pending', session: null, expiresAt: clock + 600_000, slowDown: 0 });
+    return json(200, { device_code: deviceCode, user_code: userCode, verification_uri: 'https://dashboard.test/connect/device/', verification_uri_complete: `https://dashboard.test/connect/device/?code=${userCode}`, expires_in: 600, interval: 5 });
+  }
+
+  const grantOf = (userCode: string): DeviceGrant => {
+    const found = [...deviceGrants.values()].find((each) => each.userCode === userCode && each.status === 'pending');
+    if (found === undefined) throw new Error(`No pending code ${userCode}`);
+    return found;
+  };
 
   /** Who the request is from: a person's token, or an app key. */
   function caller(headers: Record<string, string>): { kind: 'person'; session: Session } | { kind: 'key'; key: NonNullable<ReturnType<typeof keys.get>> } | Response | null {
@@ -292,6 +378,7 @@ export function createFakeBridge() {
     if (method === 'POST' && path === `${ia}/sign-in`) return signIn(input);
     if (method === 'POST' && path === `${ia}/sign-in-requests`) return startRequest(input);
     if (method === 'POST' && path === `${ia}/token`) return token(input);
+    if (method === 'POST' && path === `${ia}/device-authorization`) return deviceAuthorization(input);
     if (method === 'POST' && path === `${ia}/revoke`) {
       const found = refreshTokens.get(String(input['token']));
       if (found) {
@@ -366,9 +453,13 @@ export function createFakeBridge() {
   function operator(method: string, path: string, url: URL, headers: Record<string, string>, input: Json, session: Session): Response {
     if (path === '/v2/app-registry/apps') {
       if (method === 'GET') return json(200, [...apps.values()].filter((app) => (app['owner'] as Json)['workspace'] === session.workspace));
-      const app = { id: id('app'), name: input['name'], state: 'active', owner: { workspace: session.workspace }, addresses: input['addresses'] ?? [], defaultReturn: input['defaultReturn'] ?? null, profile: {}, trust: null, version: 1 };
+      const given = ((input['addresses'] as { url: string; uses: string[] }[] | undefined) ?? []).map((each) => ({ url: each.url, uses: [...each.uses] }));
+      const main = typeof input['main'] === 'string' ? input['main'] : null;
+      if (main !== null && !given.some((each) => each.url === main)) given.push({ url: main, uses: ['browser-origin'] });
+      const app = { id: id('app'), name: input['name'], state: 'active', owner: { workspace: session.workspace }, addresses: given, defaultReturn: input['defaultReturn'] ?? null, profile: {}, trust: null, version: 1 };
+      Object.assign(app, { yourApp: { mode: input['mode'] ?? (main !== null && /localhost/.test(main) ? 'development' : 'production'), main, signIn: { location: 'app', path: '/auth/login', returnPath: '/auth/oauth-callback', emailLinks: null } } });
       apps.set(app.id as string, app);
-      return json(201, app);
+      return json(201, withYourApp(app));
     }
     const match = /^\/v2\/([a-z-]+)\/apps\/([^/]+)(\/.*)?$/.exec(path);
     if (!match) return notFound();
@@ -386,30 +477,190 @@ export function createFakeBridge() {
       current['revision'] = (current['revision'] as number) + 1;
       return json(200, current);
     }
+    if (service === 'app-registry' && rest === '/related-origins/check') {
+      const mine = yourAppOf(app);
+      if (mine['relatedOrigins'] == null) return json(400, { message: 'The app lists no related origins.' });
+      mine['relatedOrigins'] = { ...(mine['relatedOrigins'] as Json), check: { verified: false, at: '2026-11-27T20:00:00.000Z', missing: ['https://auth.bridge.test'], problem: 'The file could not be read.' } };
+      return json(200, withYourApp(app));
+    }
+    if (service === 'app-registry' && rest === '/mode') {
+      const mine = yourAppOf(app);
+      if (method === 'GET') return json(200, { mode: mine['mode'], main: mine['main'], rules: productionRules(mine['main'] as string | null), canSwitchToProduction: productionRules(mine['main'] as string | null).every((rule) => rule.passes !== false), version: app['version'] });
+      if (input['confirm'] !== true) return json(409, { message: 'Switching needs a confirmation: send confirm: true.' });
+      if (input['mode'] === 'production' && productionRules(mine['main'] as string | null).some((rule) => rule.passes !== true && rule.rule === 'main-address-is-a-real-website')) {
+        return json(409, { message: 'The app can go to production once its main address is a real website, not localhost.' });
+      }
+      mine['mode'] = input['mode'];
+      return json(200, withYourApp(app));
+    }
+    if (service === 'identity-access' && rest === '/sign-in-settings/production') {
+      return json(200, { mode: yourAppOf(app)['mode'], passwordRules: { passes: perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['passes'], preset: 'basic', required: 'recommended' }, usersToChooseNewPassword: perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['users'] });
+    }
+    if (service === 'identity-access' && rest === '/sign-in-settings/passkey-impact') {
+      const from = domainOf(yourAppOf(app)['main'] as string | null);
+      const to = domainOf(url.searchParams.get('main'));
+      return json(200, { from, to, stopWorking: from === null || from === to ? 0 : (passkeys.get(appId) ?? 0) });
+    }
     if (service === 'app-registry') {
-      if (method === 'GET') return json(200, app);
+      if (method === 'GET') return json(200, withYourApp(app));
       if (method === 'DELETE') {
         apps.delete(appId);
         return json(200, { deleted: appId });
       }
+      if (input['main'] !== undefined) {
+        const was = domainOf(yourAppOf(app)['main'] as string | null);
+        const next = domainOf(input['main'] as string | null);
+        if (!(app['addresses'] as { url: string }[]).some((each) => each.url === input['main'])) return json(400, { message: 'The main address must be one of the app\'s listed addresses.' });
+        if (was !== null && was !== next && input['confirmPasskeys'] !== true) return json(409, { message: 'Passkeys belong to the main address\'s domain.' });
+        yourAppOf(app)['main'] = input['main'];
+      }
+      const mine = yourAppOf(app);
+      if (input['signIn'] !== undefined) mine['signIn'] = { ...(mine['signIn'] as Json), ...(input['signIn'] as Json) };
+      const mcp = input['mcp'] as string[] | undefined;
+      if (mcp !== undefined && (mcp.length > 10 || mcp.some((each) => !/^https:\/\/[^*?#]+$/.test(each)))) return json(400, { message: 'mcp lists at most 10 https URLs, with no wildcard, query or fragment.' });
+      if (input['relatedOrigins'] !== undefined) mine['relatedOrigins'] = input['relatedOrigins'] === null ? null : { ...(input['relatedOrigins'] as Json), check: null };
       for (const [field, value] of Object.entries(input)) {
+        if (['main', 'confirmPasskeys', 'signIn', 'mode', 'relatedOrigins'].includes(field)) continue;
         if (['logo', 'website', 'privacyPolicy', 'termsOfService', 'supportContact'].includes(field)) (app['profile'] as Json)[field] = value;
         else app[field] = value;
       }
       const returns = (app['addresses'] as { url: string; uses: string[] }[]).filter((each) => each.uses.includes('sign-in-return')).map((each) => each.url);
       if (app['defaultReturn'] !== null && !returns.includes(app['defaultReturn'] as string)) return json(400, { message: 'defaultReturn must be one of the app\'s sign-in returns.' });
-      return json(200, app);
+      return json(200, withYourApp(app));
     }
 
-    if (service === 'identity-access' && rest === '/sign-in-settings') {
-      const current = perApp(
+    const settingsOf = () =>
+      perApp(
         signInSettings,
         appId,
-        () => ({ methods: { password: true, magicLink: false, passkeys: false }, signUp: true, signUpPlan: null, lifetimes: { accessTokenSeconds: 300, sessionIdleSeconds: 1_209_600, sessionAbsoluteSeconds: 2_592_000 }, password: { minLength: 8 }, bounds: { lifetimes: { accessTokenSeconds: { min: 60, max: 300 } } } }) as Json,
+        () =>
+          ({
+            methods: { password: true, magicLink: false, passkeys: false },
+            social: { google: false, linkedin: false, facebook: false, github: false, azure: false },
+            secondStep: false,
+            providers: Object.fromEntries(['google', 'linkedin', 'facebook', 'github', 'azure', 'apple'].map((p) => [p, { name: p === 'azure' ? 'Microsoft' : p, configured: false, clientId: null, tenantId: null, returnAddress: `${ISSUER.replace(BRIDGE_APP, appId)}/federated/${p}/return`, ...(p === 'apple' ? { domain: new URL(ISSUER).host } : {}) }])),
+            signUp: true,
+            signUpPlan: null,
+            lifetimes: { accessTokenSeconds: 300, sessionIdleSeconds: 1_209_600, sessionAbsoluteSeconds: 2_592_000 },
+            password: { preset: 'basic', minLength: 8 },
+            passwordFacts: { badge: null, commonPasswords: { updated: '2026-11-27' }, productionFloor: { kept: true, preset: 'basic' }, aging: { presets: ['compliance', 'custom'], expiryDays: [30, 60, 90, 180, 365], historyMax: 24, warning: 'Current guidance (NIST SP 800-63B) advises against expiring passwords unless a compliance rule requires it: people pick weaker ones.' } },
+            emailConfirmation: 'link',
+            mfa: { requiredIn: 'workspaces', methods: { totp: false, email: false, sms: true }, rememberDeviceDays: 0 },
+            mfaFacts: { strongest: 'totp', methods: ['totp', 'email', 'sms'], rememberDeviceMaxDays: 90 },
+            passwordExpiryDays: null,
+            passwordHistory: 0,
+            passkeyOffer: { afterSignIn: true, automatic: true },
+            bounds: { lifetimes: { accessTokenSeconds: { min: 60, max: 300 } } },
+            ...(olderServer ? {} : { tools: { anyAssistant: true, assistants: [], shortCode: false } }),
+          }) as Json,
       );
+    // A provider's credentials (TBP-134, TBP-859): kept as configured, never read back.
+    const providerAt = /^\/sign-in-settings\/providers\/([a-z]+)$/.exec(rest);
+    if (service === 'identity-access' && providerAt !== null && method === 'PUT') {
+      const current = settingsOf();
+      const provider = providerAt[1] as string;
+      const saved = (current['providers'] as Record<string, Json>)[provider];
+      if (saved === undefined) return notFound();
+      if (provider !== 'azure' && input['tenantId'] !== undefined) return json(400, { message: 'Only Microsoft takes a tenantId.' });
+      const tenant = (input['tenantId'] as string | undefined) ?? 'common';
+      savedSecrets.set(`${appId}/${provider}`, input);
+      Object.assign(saved, { configured: true, clientId: input['clientId'], ...(provider === 'azure' ? { tenantId: tenant, audience: ({ common: 'any', organizations: 'work', consumers: 'personal' } as Record<string, string>)[tenant] ?? 'directory', secretExpiresAt: (input['secretExpiresAt'] as string | undefined) ?? '2028-11-27T00:00:00.000Z', secretExpiry: 'ok' } : {}), ...(provider === 'apple' ? { teamId: input['teamId'], keyId: input['keyId'], clientIdWarning: null } : {}) });
+      return json(200, current);
+    }
+    // A User's connected tools and every session (TBP-854).
+    const connectionAt = /^\/users\/([^/]+)\/(connections|sessions)(?:\/([^/]+))?$/.exec(rest);
+    if (service === 'identity-access' && connectionAt !== null && !olderServer) {
+      const key = `${appId}/${connectionAt[1] as string}`;
+      const own = perApp(userConnectionLists, key, () => [] as Json[]);
+      if (connectionAt[2] === 'sessions' && method === 'DELETE' && connectionAt[3] === undefined) {
+        const ended = own.length + (browserSessions.get(key) ?? 0);
+        own.splice(0);
+        browserSessions.set(key, 0);
+        return json(200, { ended });
+      }
+      if (connectionAt[2] === 'connections' && connectionAt[3] === undefined) {
+        if (method === 'GET') return json(200, own);
+        if (method === 'DELETE') return json(200, { ended: own.splice(0).length });
+      }
+      if (connectionAt[2] === 'connections' && method === 'DELETE') {
+        const at = own.findIndex((each) => each['id'] === connectionAt[3]);
+        if (at < 0) return notFound();
+        own.splice(at, 1);
+        return json(204, undefined);
+      }
+      return notFound();
+    }
+    // Deleting a User from the app (TBP-985): a preview, then the delete; `owner-1` is a workspace's last Owner.
+    const deleteAt = /^\/users\/([^/]+)(\/deletion-preview)?$/.exec(rest);
+    if (service === 'accounts' && deleteAt !== null && (method === 'DELETE' || deleteAt[2] !== undefined)) {
+      const who = deleteAt[1] as string;
+      if (deletedUsers.has(`${appId}/${who}`)) return notFound();
+      const lastOwner = who === 'owner-1';
+      if (method === 'GET') return json(200, { user: who, email: lastOwner ? 'owner@acme.example' : 'anna@acme.example', workspaces: [{ id: 'w-1', name: 'Marketing', role: lastOwner ? 'OWNER' : 'MEMBER', lastOwner }] });
+      if (lastOwner) return json(409, { message: 'owner@acme.example is the last Owner of the workspace "Marketing".' });
+      deletedUsers.add(`${appId}/${who}`);
+      return json(200, { deleted: true, user: who, workspaces: 1 });
+    }
+    // A User's passkeys (TBP-861).
+    const passkeyAt = /^\/users\/([^/]+)\/passkeys(?:\/([^/]+))?$/.exec(rest);
+    if (service === 'identity-access' && passkeyAt !== null) {
+      const own = perApp(userPasskeyLists, `${appId}/${passkeyAt[1] as string}`, () => [] as Json[]);
+      if (method === 'GET' && passkeyAt[2] === undefined) return json(200, own);
+      if (method === 'DELETE' && passkeyAt[2] !== undefined) {
+        const at = own.findIndex((each) => each['id'] === passkeyAt[2]);
+        if (at < 0) return notFound();
+        own.splice(at, 1);
+        return json(204, undefined);
+      }
+      return notFound();
+    }
+    // The lock-out dry run and an admin's reset of a User's second step (TBP-848).
+    if (service === 'identity-access' && rest === '/sign-in-settings/mfa-dry-run' && method === 'POST') {
+      if (input['all'] !== true && !Array.isArray(input['users'])) return json(400, { message: 'Name the members (users) or all.' });
+      dryRuns.push(input);
+      return json(200, dryRunAnswer);
+    }
+    const resetAt = /^\/users\/([^/]+)\/second-step\/reset$/.exec(rest);
+    if (service === 'identity-access' && resetAt !== null && method === 'POST') {
+      if (!perApp(appUsers, appId, () => [] as Json[]).some((each) => each['id'] === resetAt[1])) return notFound();
+      secondStepResets.push(resetAt[1] as string);
+      return json(200, { reset: true });
+    }
+    if (service === 'identity-access' && rest === '/sign-in-settings') {
+      const current = settingsOf();
       if (method === 'GET') return json(200, current);
-      const next = { ...current, ...input, methods: { ...(current['methods'] as Json), ...((input['methods'] as Json | undefined) ?? {}) }, lifetimes: { ...(current['lifetimes'] as Json), ...((input['lifetimes'] as Json | undefined) ?? {}) } };
-      if (!Object.values(next['methods'] as Json).some(Boolean)) return json(400, { message: 'At least one sign-in method stays on.' });
+      const mfaIn = input['mfa'] as Json | undefined;
+      const mfaNow = current['mfa'] as Json;
+      const mfaNext = mfaIn === undefined ? mfaNow : { ...mfaNow, ...mfaIn, methods: { ...(mfaNow['methods'] as Json), ...((mfaIn['methods'] as Json | undefined) ?? {}) } };
+      if (textsRefused && (mfaIn?.['methods'] as Json | undefined)?.['sms'] === true && (mfaNow['methods'] as Json)['sms'] !== true) return json(403, { message: 'Text messages for the second step come with a plan that includes them. Choose an authenticator app or an email code, or change the plan.' });
+      if ((input['secondStep'] ?? current['secondStep']) === true && !Object.values(mfaNext['methods'] as Json).some(Boolean)) return json(400, { message: 'With MFA on, at least one way of the second step stays on.' });
+      const presetNext = String(((input['password'] as Json | undefined) ?? (current['password'] as Json))['preset']);
+      const expiryNext = input['passwordExpiryDays'] === undefined ? current['passwordExpiryDays'] : input['passwordExpiryDays'];
+      const historyNext = input['passwordHistory'] === undefined ? current['passwordHistory'] : input['passwordHistory'];
+      if ((expiryNext !== null || (historyNext as number) > 0) && !['compliance', 'custom'].includes(presetNext)) return json(400, { message: 'Password expiry and history come with the Compliance or Custom password rules. Choose one of those first, or turn them off.' });
+      for (const [name, on] of Object.entries((input['social'] as Json | undefined) ?? {})) {
+        if (on === true && ((current['providers'] as Record<string, Json>)[name]?.['configured'] !== true)) return json(400, { message: `Add ${name}'s client ID and secret first.` });
+      }
+      const password = input['password'] as Json | undefined;
+      if (password !== undefined && perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['floor'] === 'recommended' && (password['preset'] === 'basic' || (typeof password['minLength'] === 'number' && password['minLength'] < 12))) {
+        return json(400, { message: 'In production the password rules are at least Recommended (12 characters, common passwords refused, not holding the address).' });
+      }
+      const rules = password === undefined ? current['password'] : password['preset'] === 'custom' ? password : { preset: password['preset'], minLength: password['preset'] === 'strict' ? 15 : password['preset'] === 'basic' ? 8 : 12 };
+      const ruleBadge = password === undefined ? (current['passwordFacts'] as Json)['badge'] : ['recommended', 'strict'].includes(String((rules as Json)['preset'])) ? 'nist' : (rules as Json)['preset'] === 'compliance' ? 'audit' : null;
+      const badge = expiryNext !== null ? 'audit' : ruleBadge;
+      const next = {
+        ...current,
+        ...input,
+        password: rules,
+        mfa: mfaNext,
+        passwordFacts: { ...(current['passwordFacts'] as Json), badge },
+        methods: { ...(current['methods'] as Json), ...((input['methods'] as Json | undefined) ?? {}) },
+        social: { ...(current['social'] as Json), ...((input['social'] as Json | undefined) ?? {}) },
+        lifetimes: { ...(current['lifetimes'] as Json), ...((input['lifetimes'] as Json | undefined) ?? {}) },
+        ...(input['tools'] === undefined ? {} : { tools: { ...(current['tools'] as Json), ...(input['tools'] as Json) } }),
+        passkeyOffer: { ...(current['passkeyOffer'] as Json), ...((input['passkeyOffer'] as Json | undefined) ?? {}) },
+      };
+      if (!Object.values(next['methods'] as Json).some(Boolean) && !Object.values(next['social'] as Json).some(Boolean)) return json(400, { message: 'At least one sign-in method stays on.' });
       Object.assign(current, next);
       return json(200, current);
     }
@@ -815,6 +1066,27 @@ export function createFakeBridge() {
       clock += ms;
     },
     /** The issuer publishes its sign-in page, and its sign-in requests, in its metadata. */
+    /** Offers sign-in with a short code (the app's `tools.shortCode`). */
+    setDeviceCodes(on: boolean) {
+      deviceCodes = on;
+    },
+    /** What the other device does on each poll, such as approving the code. */
+    onDevicePoll(hook: ((userCode: string, polls: number) => void) | null) {
+      onDevicePoll = hook;
+      devicePolls = 0;
+    },
+    /** The person approves the code on the dashboard, deleting off unless ticked. */
+    approveDevice(userCode: string, email: string, options: { workspace?: string; allowDelete?: boolean } = {}) {
+      const person = people.get(email) as Person;
+      Object.assign(grantOf(userCode), { status: 'approved', session: { person, workspace: options.workspace ?? person.workspaces[0]?.id ?? null, authTime: clock, canDelete: options.allowDelete === true } });
+    },
+    denyDevice(userCode: string) {
+      grantOf(userCode).status = 'denied';
+    },
+    /** The next polls are answered slow_down. */
+    slowDownDevice(userCode: string, times = 1) {
+      grantOf(userCode).slowDown = times;
+    },
     setSignInPage(url: string | null) {
       signInPage = url;
     },
@@ -839,6 +1111,20 @@ export function createFakeBridge() {
       const appId = id('app');
       apps.set(appId, { id: appId, name: fields.name, state: 'active', owner: { workspace: fields.owner }, addresses: [], defaultReturn: null, profile: {}, trust: null, version: 1 });
       return appId;
+    },
+    /** What Identity and Access answers for the production switch: the password rules pass or not, and how many users must choose a new password. */
+    setProduction(appId: string, status: { passes: boolean; users: number }) {
+      production.set(appId, status);
+    },
+    /** How many passkeys the app's users made on its main address's domain. */
+    setPasskeys(appId: string, count: number) {
+      passkeys.set(appId, count);
+    },
+    /** Sets an app's list and "Your app" settings out of band. */
+    setYourApp(appId: string, fields: { mode: 'development' | 'production'; main: string | null; addresses: { url: string; uses: string[] }[] }) {
+      const app = apps.get(appId) as Json;
+      app['addresses'] = fields.addresses;
+      Object.assign(yourAppOf(app), { mode: fields.mode, main: fields.main });
     },
     /** An app key made out of band, as an operator would for CI: no request is made, so `keyMints` stays as it was. */
     addKey(appId: string, privileges: string[]): string {
@@ -871,6 +1157,37 @@ export function createFakeBridge() {
     /** The blocked domains of the app (`<app>`) or of one workspace (`<app>/<workspace>`). */
     domainBlocks: (where: string) => perApp(domainBlockLists, where, () => [] as Json[]),
     members: (appId: string, workspace: string) => perApp(members, `${appId}/${workspace}`, () => [] as Json[]),
+    /** A User's passkeys, as Identity and Access lists them for the app's admins (TBP-861). */
+    userPasskeys: (appId: string, userId: string) => perApp(userPasskeyLists, `${appId}/${userId}`, () => [] as Json[]),
+    /** A User's connected tools, as Identity and Access lists them for the app's admins (TBP-854). */
+    userConnections: (appId: string, userId: string) => perApp(userConnectionLists, `${appId}/${userId}`, () => [] as Json[]),
+    /** How many browser sessions a User has, ended by "sign out everywhere". */
+    setBrowserSessions(appId: string, userId: string, count: number) {
+      browserSessions.set(`${appId}/${userId}`, count);
+    },
+    browserSessions: (appId: string, userId: string) => browserSessions.get(`${appId}/${userId}`) ?? 0,
+    /** Answers as a server from before Assistants and CLI. */
+    beOlderServer() {
+      olderServer = true;
+    },
+    /** The credentials saved for a provider, as the CLI sent them. */
+    savedProvider: (appId: string, provider: string) => savedSecrets.get(`${appId}/${provider}`),
+    /** What the lock-out dry run answers, and what it was asked (TBP-848). */
+    setDryRun(answer: Json) {
+      dryRunAnswer = answer;
+    },
+    dryRuns: () => dryRuns,
+    /** The Users whose second step an admin reset. */
+    secondStepResets: () => secondStepResets,
+    /** The texts gate refuses switching text messages on (403). */
+    refuseTexts() {
+      textsRefused = true;
+    },
+    signInSettings: (appId: string) => signInSettings.get(appId),
+    /** Production holds the app's password rules at Recommended (TBP-872). */
+    holdAtRecommended(appId: string) {
+      perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['floor'] = 'recommended';
+    },
     workspaces: (appId: string) => perApp(workspaces, appId, () => [] as Json[]),
     branding: (appId: string) => perApp(brandings, appId, () => ({ scheme: 'auto', colors: {}, radius: 'medium', font: 'system', revision: 1 }) as Json),
     /** Every invite of a workspace, any state: `bridge/<workspace>` for the developer's own, `<app>/<workspace>` for an app's. */

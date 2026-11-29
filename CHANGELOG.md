@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Password rules.** `bridge auth password-policy` now sets the real password rules: `--preset basic|recommended|strict|compliance|custom`, and for custom `--min-length` (8 to 128), `--require-upper`, `--require-lower`, `--require-digit`, `--require-symbol`, `--block-email`, `--block-common` and `--block-app-name`. The answer shows the NIST badge, the common-password list's date and production's floor. `auth config` shows them too.
+- **`bridge auth token-lifetime`** sets the token and session lifetimes (`--access-token-ttl`, `--refresh-token-ttl`, `--session-idle-ttl`).
+- **Social providers.** `bridge auth providers set <google|linkedin|microsoft|github|facebook> --client-id --client-secret [--enable]` saves a provider's credentials and prints the exact return address to register. Microsoft takes `--who-can-sign-in any|work|personal|directory` (`--directory <id or domain>`) and `--secret-expires-at`. `auth providers list` and `auth methods list` show each provider's real state, and `auth methods enable|disable` switches a provider whose credentials are saved. It says "Microsoft", never "Azure AD".
+- **A user's passkeys.** `bridge user passkeys list <email>` and `bridge user passkeys remove <email> <passkeyId>` (`--dry-run`, `--yes`), for the app's admins.
+- **Sign-in with a short code.** `bridge auth login --device` on a machine without a browser (SSH, a container): it prints an address and a code such as `WDJB-MJHT`; open it on any other device, enter the code and approve on the dashboard (delete off unless ticked). The CLI polls until then (honouring Bridge's interval and `slow_down`), says when the sign-in was not approved or the code expired, and keeps the session as the browser sign-in does. `bridge auth login` suggests `--device` when no browser can be opened. Scripts and CI keep using an app key (`BRIDGE_APP_KEY`).
+- **Assistants and CLI.** `bridge app tools` shows which AI assistants may connect to your app's MCP endpoints and whether your CLI may sign in with a short code; `bridge app tools set --any-assistant on|off --assistant <id>... --short-code on|off` changes them (switching short codes on warns about device code phishing). `bridge app mcp list|add|remove <url>` keeps the extra MCP endpoints on other domains. An older Bridge says it has no such settings.
+- **A user's connected tools.** `bridge user connections <email|id>`, `bridge user disconnect <email|id> [<id>|--all]` and `bridge user sign-out-everywhere <email|id>` (`--dry-run`, `--yes`), for the app's admins. `users` is the same group.
+- **`bridge check mcp`** lists an MCP endpoint over HTTP (the MCP SDK's HTTP transports, a `/mcp` route) that has no Bridge guard in MCP mode (`bridgeMcpGuard`, `bridgeMcpMiddleware` or `mode: 'mcp'`), and exits 1 while one is left.
+- **`bridge guide mcp-and-cli`**: protect your MCP endpoint and add sign-in to your own CLI with auth-core.
+
+### Changed
+
+- **`auth password-policy --access-token-ttl/--refresh-token-ttl` moved** to `bridge auth token-lifetime`. For one release `password-policy` still takes them, sets them and says they moved.
+
 ## [1.0.0-alpha.6] - Unreleased
 
 ### Changed
@@ -13,6 +31,7 @@
 - **A line before every command says which server and app it acts on.** `bridge: acting on app Demo (<id>) · https://api.example.com · app from --app, server from BRIDGE_SERVER` goes to stderr, so stdout stays the result alone and a write never lands on another app unannounced. `BRIDGE_NO_BANNER=true` silences it.
 - **The 0.x commands that returned:** `tenant` (list, get, create, update, set-plan, delete), `user` (list, get, invite, update, remove), `token` (list, create, revoke), `role set-default`, `branding get|update`, `event list`, `auth methods list|enable|disable`, `auth config`, `auth password-policy`, `flag toggle`, `flag schedule set|clear|list`, `flag export`, `flag import`, `setup communication`, `setup status`, `info app|auth-config|flags|plans|roles`, `doctor` (also `diagnose`: checks a project's env files against the app), `event auth-attempts`, `flag eval` (worked out on your machine from the flag's rule and the app's segments; `regex` uses the JavaScript engine), `flag init` and `guide` (read from Bridge's public repositories, so it needs the network). Each acts on the version 2 routes; `tenant`, `user` and `token` are the 0.x forms of `workspace`, `member` and `key`.
 - **Login security.** `user suspend|resume|suspension` (suspend across the app with a reason; read who, when and why), `domain list|block|unblock` (the app's blocked email domains, with how many people are on a domain before it is blocked and `--suspend-existing`; `--workspace <id>` for one workspace's own list), `workspace limit [number|none]` (workspaces one person can create), `auth sign-up-protection [off|watch|block]`, `auth flagged-sign-ups`, `auth leaked-passwords [warn|refuse]` and `auth admin-notices [on|off]`. Each without a value shows the setting. Acts with your sign-in.
+- **"Your app" and the mode.** `bridge app main` shows the main address and moves it (a move to another domain says how many passkeys stop working and needs `--confirm-passkeys`), `bridge app sign-in` shows and sets where users sign in and the paths under Advanced, `bridge app mode` shows development or production with the rules production keeps on (the password rule reads "Checked when users sign in" when Bridge cannot say) and switches it with `--yes`, with the number of users who must choose a new password. `bridge app create` takes `--mode` and `--main`.
 - **`--dry-run` on deletes.** `flag delete`, `plan delete`, `tenant delete`, `user remove` and `token revoke` say what they would do and change nothing. A delete without `--dry-run` needs `--yes`.
 
 ### Changed

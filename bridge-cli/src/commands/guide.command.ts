@@ -39,6 +39,7 @@ const MASTERS: Record<string, string> = {
   orientation: 'bridge-cli/prompts/orientation.md',
   'fit-together': 'bridge-cli/prompts/fit-together.md',
   'integration-success': 'bridge-cli/prompts/integration-success.md',
+  'mcp-and-cli': 'bridge-cli/prompts/mcp-and-cli.md',
 };
 const DECISIONS = ['login', 'teams', 'roles', 'payments', 'feature-control', 'look-and-feel', 'going-live'] as const;
 /** The master that stands in for a decision guide not written yet. */
@@ -58,7 +59,7 @@ const JOURNEYS: readonly Journey[] = [
     feature: 'auth',
     steps: [
       'Goal: users can sign up and sign in to this app through the Bridge.',
-      'Ask the developer which sign-in methods they want (password, magic link, passkeys) before changing any: `bridge auth methods enable|disable <method>`. Social sign-in and MFA are not available on Bridge yet.',
+      'Ask the developer which sign-in methods they want (password, magic link, passkeys, Google, LinkedIn, Microsoft, GitHub, Facebook, Apple) before changing any: `bridge auth methods enable|disable <method>`. A social provider needs its client ID and secret first: `bridge auth providers set <provider> --client-id <id> --client-secret <secret> --enable` prints the return address to register with the provider. Microsoft also takes `--who-can-sign-in any|work|personal|directory`; in the Entra admin center the redirect URI is platform Web and the secret is its Value, not its ID. Apple takes `--client-id <Services ID> --team-id <id> --key-id <id> --private-key-file <AuthKey.p8>` instead of a secret, and the developer registers the app sender in Apple\'s Sign in with Apple for Email Communication. The developer then clicks Test in the provider\'s dashboard panel. Password rules are presets or custom rules (`bridge auth password-policy --preset recommended`); token lifetimes are `bridge auth token-lifetime`.',
       "Register the app's sign-in return and the pages it runs on: `bridge app address add <url> --use sign-in-return`.",
       'Prove it works at the end by signing up and signing in yourself in the running app.',
     ],
@@ -202,10 +203,10 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
         }),
       );
   }
-  for (const topic of ['mechanisms', 'orientation', 'fit-together', 'integration-success'] as const) {
+  for (const topic of ['mechanisms', 'orientation', 'fit-together', 'integration-success', 'mcp-and-cli'] as const) {
     guide
       .command(topic)
-      .description({ mechanisms: 'How Bridge works: limits, counters and gauges, UI levels, customisation', orientation: 'What Bridge does: a short map to relay to a developer', 'fit-together': 'How roles, plans, limits and flags fit together', 'integration-success': 'The message to give at the end of a finished integration' }[topic])
+      .description({ mechanisms: 'How Bridge works: limits, counters and gauges, UI levels, customisation', orientation: 'What Bridge does: a short map to relay to a developer', 'fit-together': 'How roles, plans, limits and flags fit together', 'integration-success': 'The message to give at the end of a finished integration', 'mcp-and-cli': "Protect your app's MCP endpoint and sign users in to your own CLI" }[topic])
       .option('--json', 'Give a JSON envelope instead of the markdown')
       .action(action(deps, async (ctx, opts: { json?: boolean }) => emit(ctx, topic, await master(ctx, topic), opts.json)));
   }

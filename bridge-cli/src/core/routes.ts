@@ -48,6 +48,18 @@ export const ROUTES = {
   brandingUpdate: r('PATCH', 'app-registry', '/apps/{appId}/branding', 'person'),
   signInSettingsGet: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
   signInSettingsUpdate: r('PATCH', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
+  // A social provider's credentials, and a User's passkeys for the app's admins.
+  signInProviderSave: r('PUT', 'identity-access', '/apps/{appId}/sign-in-settings/providers/{provider}', 'person'),
+  userPasskeysList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/passkeys', 'person'),
+  userPasskeysRemove: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/passkeys/{passkeyId}', 'person'),
+  // The lock-out dry run before MFA is required, and an admin's reset of a User's second step.
+  mfaDryRun: r('POST', 'identity-access', '/apps/{appId}/sign-in-settings/mfa-dry-run', 'person'),
+  userSecondStepReset: r('POST', 'identity-access', '/apps/{appId}/users/{userId}/second-step/reset', 'person'),
+  // A User's connected tools (the app's CLI, AI assistants) and every session, for the app's admins.
+  userConnectionsList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/connections', 'person'),
+  userConnectionsEnd: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/connections/{sessionId}', 'person'),
+  userConnectionsEndAll: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/connections', 'person'),
+  userSessionsEnd: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/sessions', 'person'),
   eventsList: r('GET', 'events-and-logs', '/apps/{appId}/events', 'person'),
   senderGet: r('GET', 'communication', '/apps/{appId}/sender', 'person'),
   senderSet: r('PUT', 'communication', '/apps/{appId}/sender', 'person'),
@@ -58,6 +70,12 @@ export const ROUTES = {
   appsGet: r('GET', 'app-registry', '/apps/{appId}', 'person'),
   appsUpdate: r('PATCH', 'app-registry', '/apps/{appId}', 'person'),
   appsDelete: r('DELETE', 'app-registry', '/apps/{appId}', 'person'),
+  // Development or production mode, and what production keeps on; the passkeys a new main address would stop.
+  appsModeGet: r('GET', 'app-registry', '/apps/{appId}/mode', 'person'),
+  appsModeSwitch: r('POST', 'app-registry', '/apps/{appId}/mode', 'person'),
+  productionStatus: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/production', 'person'),
+  passkeyImpact: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/passkey-impact', 'person'),
+  relatedOriginsCheck: r('POST', 'app-registry', '/apps/{appId}/related-origins/check', 'person'),
 
   // App keys.
   keysList: r('GET', 'identity-access', '/apps/{appId}/keys', 'person'),
@@ -135,6 +153,8 @@ export const ROUTES = {
   workspaceLimitSet: r('PUT', 'accounts', '/apps/{appId}/workspace-limit', 'person'),
   flaggedSignUps: r('GET', 'identity-access', '/apps/{appId}/flagged-sign-ups', 'person'),
   signUpCounts: r('GET', 'identity-access', '/apps/{appId}/sign-up-counts', 'person'),
+  usersDeletionPreview: r('GET', 'accounts', '/apps/{appId}/users/{userId}/deletion-preview', 'person'),
+  usersDelete: r('DELETE', 'accounts', '/apps/{appId}/users/{userId}', 'person'),
   workspacesList: r('GET', 'accounts', '/apps/{appId}/workspaces', 'person'),
   workspacesGet: r('GET', 'accounts', '/apps/{appId}/workspaces/{workspaceId}', 'person'),
   workspacesCreate: r('POST', 'accounts', '/apps/{appId}/workspaces', 'person'),
