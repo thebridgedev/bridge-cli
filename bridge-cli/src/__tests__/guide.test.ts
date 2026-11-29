@@ -128,6 +128,17 @@ describe('bridge guide', () => {
     expect(text).toContain('`bridge setup status`');
   });
 
+  it('add-login never has the assistant handle provider keys: the developer pastes them into the dashboard or runs the command themselves (as decisions/login.md says)', async () => {
+    const text = (await cli.run(['guide', 'add-login'], { fetch: fetchGuides })).texts[0] as string;
+    expect(text).toContain('they never go through you');
+    expect(text).toContain('paste them into the dashboard (Authentication > Login');
+    expect(text).toContain('in their own terminal');
+    // Every sentence that names the command or the MCP tool says the developer runs it, or that the assistant never does.
+    const naming = text.split(/(?<=\.)\s+/).filter((sentence) => /providers set|setup_social_provider/.test(sentence));
+    expect(naming.length).toBeGreaterThan(0);
+    for (const sentence of naming) expect(sentence).toMatch(/never run|in their own terminal|In that command/);
+  });
+
   it('says what is missing, and what to do when the network is', async () => {
     expect((await cli.run(['guide', 'cobol'], { fetch: fetchGuides })).errors).not.toEqual([]);
     const offline = await cli.run(['guide'], { fetch: async () => Promise.reject(new TypeError('offline')) });
