@@ -132,6 +132,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `app mcp list` · `add <url>` · `remove <url>` | Extra MCP endpoints on other domains; those on your app's own addresses need nothing |
 | `user connections <email\|id>` · `user disconnect <email\|id> [<id>\|--all]` · `user sign-out-everywhere <email\|id>` | A user's connected tools (your CLI, AI assistants), for the app's admins: disconnect one or all, or end every session (`--dry-run`, `--yes`). Also `users` |
 | `event list` | The app's event log, newest first |
+| `email list [--to] [--problems]` · `email unblock <address>` | The app's sent emails of the last 90 days and whether each arrived, with the reason for a problem; lift the block on an address that bounced, for this app only |
 | `tenant` · `user` · `token` | The 0.x forms of `workspace`, `member` and `key`, with `--dry-run` on deletes |
 | `flag toggle` · `schedule set` · `schedule clear` · `export` · `import` | A flag's state at a time, and flags as code |
 | `setup communication` · `setup status` · `info app` · `info flags` | The email sender; the readiness checklist; read the app's configuration |
