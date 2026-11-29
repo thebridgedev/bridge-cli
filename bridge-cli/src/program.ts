@@ -19,7 +19,8 @@ import { registerToolsCommands } from './commands/tools.command.js';
  * The whole command tree. Kept apart from `cli.ts` (which reads the package
  * version) so tests build the real tree with fake dependencies.
  */
-export function buildProgram(deps: Deps, version = '0.0.0'): Command {
+export function buildProgram(given: Deps, version = '0.0.0'): Command {
+  const deps: Deps = given.version === undefined && version !== '0.0.0' ? { ...given, version } : given;
   const program = new Command();
   program
     .name('bridge')

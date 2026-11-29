@@ -459,6 +459,8 @@ export function createFakeBridge() {
     const app = apps.get(appId);
     if (!app || (app['owner'] as Json)['workspace'] !== session.workspace) return notFound();
 
+    // Which Bridge package and version acts on the app: always 202.
+    if (service === 'app-registry' && rest === '/packages-seen' && method === 'POST') return json(202, {});
     if (service === 'app-registry' && rest === '/branding') {
       const current = perApp(brandings, appId, () => ({ scheme: 'auto', colors: {}, radius: 'medium', font: 'system', revision: 1 }) as Json);
       if (method === 'GET') return json(200, current, { etag: `"${String(current['revision'])}"` });

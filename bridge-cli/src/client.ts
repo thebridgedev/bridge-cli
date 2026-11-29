@@ -36,6 +36,25 @@ export class BridgeClient {
     return url.toString();
   }
 
+  /**
+   * Tells Bridge this CLI's version acts on the app, with the developer's token as it stands (never renewed for
+   * this): at most 3 seconds, never an error. The app's command center shows it as a label.
+   */
+  async packageSeen(appId: string, version: string): Promise<void> {
+    try {
+      const token = await this.sessions.accessToken(this.discovery);
+      await this.fetchFn(this.url('packageSeen', { appId }), {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ package: 'bridge-cli', version }),
+        redirect: 'manual',
+        signal: AbortSignal.timeout(3_000),
+      });
+    } catch {
+      // Information only: an older Bridge, a slow network or an offline machine changes nothing for the command.
+    }
+  }
+
   /** A call with the developer's token. Renewed first when it is about to expire, and once more if Bridge refuses it. */
   async person<T = unknown>(name: RouteName, options: CallOptions = {}): Promise<HttpResponse<T>> {
     const route = ROUTES[name];

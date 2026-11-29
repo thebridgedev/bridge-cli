@@ -28,6 +28,8 @@ export interface RunOptions {
   env?: Record<string, string>;
   openBrowser?: Deps['openBrowser'];
   fetch?: Fetch;
+  /** The CLI's version, which it tells Bridge for the app it acts on. */
+  version?: string;
 }
 
 /** A CLI with its own config dir, a file token store and the fake Bridge. */
@@ -68,6 +70,7 @@ export function createCli(fake: FakeBridge, base: { env?: Record<string, string>
       signInTimeoutMs: 5_000,
       // Short-code polling waits on the fake's clock, never the real one.
       sleep: async (ms: number) => fake.advance(ms),
+      ...(options.version === undefined ? {} : { version: options.version }),
     });
     // commander's own refusals (a missing option, an unknown command) throw instead of exiting, on every command.
     const quiet = (command: typeof program) => {
