@@ -13,10 +13,13 @@
 - **A user's connected tools.** `bridge user connections <email|id>`, `bridge user disconnect <email|id> [<id>|--all]` and `bridge user sign-out-everywhere <email|id>` (`--dry-run`, `--yes`), for the app's admins. `users` is the same group.
 - **`bridge check mcp`** lists an MCP endpoint over HTTP (the MCP SDK's HTTP transports, a `/mcp` route) that has no Bridge guard in MCP mode (`bridgeMcpGuard`, `bridgeMcpMiddleware` or `mode: 'mcp'`), and exits 1 while one is left.
 - **`bridge guide mcp-and-cli`**: protect your MCP endpoint and add sign-in to your own CLI with auth-core.
+- **The CLI says when a newer version is out, and `bridge update` updates it.** At most once a day, the CLI asks npm in the background which version is newest on your line (`alpha` for an alpha, `latest` for a stable version) and, when it is newer, says so on stderr after the command: `A newer Bridge CLI is out: 1.0.0-alpha.7 (you have 1.0.0-alpha.6). Run: bridge update`. stdout and the exit code stay the command's; a slow or unreachable registry prints nothing and delays nothing. `BRIDGE_NO_UPDATE_NOTICE=true` switches it off. `bridge update` runs the package manager that installed the CLI globally (npm, pnpm, yarn or bun) on the same line, after asking; without a terminal it prints the command, or runs it with `--yes`. Through npx or as a project dependency it prints the command to run.
 
 ### Changed
 
 - **`auth password-policy --access-token-ttl/--refresh-token-ttl` moved** to `bridge auth token-lifetime`. For one release `password-policy` still takes them, sets them and says they moved.
+- **`bridge guide` teaches the 1.0 plugins.** It reads the guides of the 1.0 line (each repository's `v1` branch) and never falls back to the 0.x text: the shared guides (`bridge guide`, `flags`, `billing`, `mechanisms`, `orientation`, `fit-together`, `integration-success`, `decision <domain>`) are written for CLI 1.0 commands and the 1.0 plugins, and `bridge guide svelte` and `bridge guide nestjs` read those plugins' 1.0 guides. `bridge guide javascript` (and `javascript server`) is auth-core, for any other JavaScript app. React, Next.js, Angular and Express have no 1.0 plugin yet: their guide commands say so plainly instead of printing a 0.x guide. `BRIDGE_GUIDES_BASE_URL` reads the guides from another place laid out the same way (unset: GitHub, as before).
+- **The paid-plan and flag journeys split their checks** into terminal checks any assistant can run and browser checks, which go to the developer as a numbered list when the assistant has no browser, with a "Heads up: not verified in a browser" line instead of the success banner.
 
 ## [1.0.0-alpha.6] - Unreleased
 
