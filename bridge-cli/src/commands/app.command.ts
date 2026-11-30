@@ -5,6 +5,7 @@ import { CliError } from '../core/errors.js';
 import { normalizeIssuer, secureUrl } from '../core/urls.js';
 import { setEnvValue } from '../setup/env-file.js';
 import { action, collect, type Deps } from './context.js';
+import { registerTrafficLimitCommands } from './traffic-limit.command.js';
 import { registerYourAppCommands } from './your-app.command.js';
 
 interface ProfileOptions {
@@ -265,4 +266,5 @@ export function registerAppCommands(program: Command, deps: Deps): void {
     );
 
   registerYourAppCommands(app, deps);
+  registerTrafficLimitCommands(app, deps);
 }
