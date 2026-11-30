@@ -50,6 +50,9 @@ export const ROUTES = {
   brandingUpdate: r('PATCH', 'app-registry', '/apps/{appId}/branding', 'person'),
   signInSettingsGet: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
   signInSettingsUpdate: r('PATCH', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
+  // The app's user fields: the built-in ones and its own, each off, optional or required at sign-up.
+  userFieldsGet: r('GET', 'accounts', '/apps/{appId}/user-fields', 'person'),
+  userFieldsSave: r('PUT', 'accounts', '/apps/{appId}/user-fields', 'person'),
   // A social provider's credentials, and a User's passkeys for the app's admins.
   signInProviderSave: r('PUT', 'identity-access', '/apps/{appId}/sign-in-settings/providers/{provider}', 'person'),
   userPasskeysList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/passkeys', 'person'),

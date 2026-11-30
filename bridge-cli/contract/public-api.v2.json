@@ -3,6 +3,8 @@
   "source": {"file": "tools/access/public-api.json", "commit": "d6df1c385c7063c55f3e39b200dec31c4daf2a7e"},
   "endpoints": [
     {"method": "GET", "path": "/v2/accounts/apps/{appId}/custom-fields", "public": true, "callers": [], "privilege": null, "fields": [], "requires": []},
+    {"method": "GET", "path": "/v2/accounts/apps/{appId}/user-fields", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
+    {"method": "PUT", "path": "/v2/accounts/apps/{appId}/user-fields", "public": false, "callers": ["person", "service:mcp"], "privilege": "apps.settings:manage", "fields": ["builtIn", "own"], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/accounts/apps/{appId}/key-privileges", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/accounts/apps/{appId}/privileges", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
     {"method": "POST", "path": "/v2/accounts/apps/{appId}/privileges", "public": false, "callers": ["person", "service:mcp"], "privilege": "apps.settings:manage", "fields": ["description", "key"], "requires": ["workspace"]},
@@ -350,7 +352,7 @@
     {"method": "GET", "path": "/v2/identity-access/apps/{appId}/sign-in-options", "public": true, "callers": [], "privilege": null, "fields": [], "requires": []},
     {"method": "POST", "path": "/v2/identity-access/apps/{appId}/sign-in-requests", "public": true, "callers": [], "privilege": null, "fields": ["client_id", "code_challenge", "code_challenge_method", "link_address", "redirect_uri", "resource", "scope", "state"], "requires": []},
     {"method": "GET", "path": "/v2/identity-access/apps/{appId}/sign-in-settings", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
-    {"method": "PATCH", "path": "/v2/identity-access/apps/{appId}/sign-in-settings", "public": false, "callers": ["person", "service:mcp"], "privilege": "apps.settings:manage", "fields": ["companyLogin", "emailConfirmation", "lifetimes", "methods", "mfa", "passkeyOffer", "password", "passwordExpiryDays", "passwordHistory", "secondStep", "signUp", "signUpPlan", "social", "tools"], "requires": ["recent-sign-in", "workspace"]},
+    {"method": "PATCH", "path": "/v2/identity-access/apps/{appId}/sign-in-settings", "public": false, "callers": ["person", "service:mcp"], "privilege": "apps.settings:manage", "fields": ["companyLogin", "emailConfirmation", "lifetimes", "methods", "mfa", "passkeyOffer", "password", "passwordExpiryDays", "passwordHistory", "secondStep", "signInWith", "signUp", "signUpPlan", "social", "tools"], "requires": ["recent-sign-in", "workspace"]},
     {"method": "POST", "path": "/v2/identity-access/apps/{appId}/sign-in-settings/mfa-dry-run", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": ["all", "settings", "users"], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/identity-access/apps/{appId}/sign-in-settings/passkey-impact", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/identity-access/apps/{appId}/sign-in-settings/password-impact", "public": false, "callers": ["person", "service:mcp"], "privilege": null, "fields": [], "requires": ["workspace"]},
