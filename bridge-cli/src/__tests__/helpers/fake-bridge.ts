@@ -132,6 +132,9 @@ export function createFakeBridge() {
   let fieldsRefused = false;
   const eventLogs = new Map<string, Json[]>();
   const senders = new Map<string, Json | null>();
+  /** Each app's deliveries and blocked addresses, as Communication keeps them (TBP-651). */
+  const deliveryLists = new Map<string, Json[]>();
+  const suppressionLists = new Map<string, Json[]>();
   const schedules = new Map<string, Json[]>();
   const appUsers = new Map<string, Json[]>();
   /** What an admin's email change told: the old address and the new one. */
@@ -695,6 +698,20 @@ export function createFakeBridge() {
       if (from !== null) list = list.filter((each) => String(each['time']) >= from);
       return json(200, { events: list.slice(0, Number(url.searchParams.get('limit') ?? 100)), next: null });
     }
+    if (service === 'communication' && rest === '/deliveries' && method === 'GET') {
+      const to = (url.searchParams.get('to') ?? '').toLowerCase();
+      const problems = url.searchParams.get('problems') === 'true';
+      const list = perApp(deliveryLists, appId, () => [] as Json[]).filter((each) => String(each['to']).startsWith(to) && (!problems || ['bounced', 'suppressed', 'complained', 'rejected', 'failed'].includes(String(each['state']))));
+      return json(200, list.slice(0, Number(url.searchParams.get('limit') ?? 50)));
+    }
+    if (service === 'communication' && rest.startsWith('/suppressions/') && method === 'DELETE') {
+      const address = decodeURIComponent(rest.slice('/suppressions/'.length)).toLowerCase();
+      const list = perApp(suppressionLists, appId, () => [] as Json[]);
+      const at = list.findIndex((each) => each['address'] === address);
+      if (at < 0) return json(404, { message: 'Not found' });
+      list.splice(at, 1);
+      return json(200, { lifted: address });
+    }
     if (service === 'communication' && rest === '/sender') {
       if (method === 'GET') return json(200, perApp(senders, appId, () => null));
       senders.set(appId, { ...input, state: 'pending' });
@@ -1162,6 +1179,12 @@ export function createFakeBridge() {
       perApp(members, `${appId}/${String(workspace['id'])}`, () => [] as Json[]).push(...people);
     },
     roles: (appId: string) => perApp(roles, appId, () => [] as Json[]),
+    /** One email of the app, as Communication lists its deliveries, newest first (TBP-651). */
+    addDelivery(appId: string, delivery: Json) {
+      perApp(deliveryLists, appId, () => [] as Json[]).unshift({ id: id('delivery'), template: 'INVITE_NEW', subject: "You're invited", state: 'delivered', reason: null, explained: null, from: { name: 'Acme', address: 'hello@acme.example' }, language: 'en', events: [], createdAt: new Date(clock).toISOString(), ...delivery });
+    },
+    /** A blocked address of the app (TBP-651). */
+    suppressions: (appId: string) => perApp(suppressionLists, appId, () => [] as Json[]),
     /** One event of the app's log, as Events and logs lists them. */
     addEvent(appId: string, event: { type: string; workspaceId?: string | null; userId?: string | null; data?: Json }) {
       perApp(eventLogs, appId, () => [] as Json[]).unshift({ id: id('event'), time: new Date(clock).toISOString(), workspaceId: null, userId: null, data: {}, ...event });

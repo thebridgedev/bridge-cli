@@ -68,6 +68,9 @@ export const ROUTES = {
   eventsList: r('GET', 'events-and-logs', '/apps/{appId}/events', 'person'),
   senderGet: r('GET', 'communication', '/apps/{appId}/sender', 'person'),
   senderSet: r('PUT', 'communication', '/apps/{appId}/sender', 'person'),
+  // The app's sent emails and what happened to each, and lifting the block on an address.
+  deliveriesList: r('GET', 'communication', '/apps/{appId}/deliveries', 'person'),
+  suppressionLift: r('DELETE', 'communication', '/apps/{appId}/suppressions/{address}', 'person'),
 
   // Apps and their addresses.
   appsList: r('GET', 'app-registry', '/apps', 'person'),

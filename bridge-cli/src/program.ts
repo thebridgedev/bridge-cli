@@ -8,6 +8,7 @@ import { registerCheckCommands } from './commands/check.command.js';
 import { registerCompatCommands } from './commands/compat.command.js';
 import type { Deps } from './commands/context.js';
 import { registerDiagnoseCommands } from './commands/diagnose.command.js';
+import { registerEmailCommands } from './commands/email.command.js';
 import { registerFlagCommands } from './commands/flag.command.js';
 import { registerGuideCommands } from './commands/guide.command.js';
 import { registerInfoCommands } from './commands/info.command.js';
@@ -50,6 +51,8 @@ export function buildProgram(given: Deps, version = '0.0.0'): Command {
   registerSecurityCommands(program, deps);
   // After the auth commands: it adds `auth user-fields` and `auth sign-in-with` to the `auth` group.
   registerUserFieldsCommands(program, deps);
+  // The app's sent emails.
+  registerEmailCommands(program, deps);
   // After the app and settings commands: it adds `app tools|mcp` and `user connections|disconnect|sign-out-everywhere`.
   registerToolsCommands(program, deps);
   // After the settings commands: it adds `event auth-attempts` to the `event` group.
