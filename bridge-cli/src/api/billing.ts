@@ -76,6 +76,8 @@ export interface BillingSettings {
   currency?: string | null;
   paymentsAutoRedirect?: boolean;
   returnUrl?: string | null;
+  /** How many workspaces one person may start on a free plan or a free trial; null for no limit. */
+  freePerPerson?: number | null;
 }
 
 const body = <T>(answer: { body: T }) => answer.body;
