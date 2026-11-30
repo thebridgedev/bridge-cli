@@ -78,10 +78,14 @@ export interface WorkspaceFields {
   readonly logo?: string;
 }
 
+/** The plan a new workspace is created with to start on no plan at all. */
+export const NO_PLAN = 'none';
+
 export const workspaces = {
   list: (d: Door, query: { limit?: string; after?: string; search?: string } = {}) => viaDoor(d, 'workspacesList', { query }),
   get: (c: BridgeClient, appId: string, workspaceId: string) => c.person<Workspace>('workspacesGet', { params: { appId, workspaceId } }).then(body),
-  create: (c: BridgeClient, appId: string, fields: WorkspaceFields & { owner: { email: string } }) => c.person<Workspace>('workspacesCreate', { params: { appId }, body: fields }).then(body),
+  /** With `plan` it starts on that plan at once, or on none for NO_PLAN; without it, on the app's plan at signup. */
+  create: (c: BridgeClient, appId: string, fields: WorkspaceFields & { owner: { email: string }; plan?: string }) => c.person<Workspace>('workspacesCreate', { params: { appId }, body: fields }).then(body),
   update: (c: BridgeClient, appId: string, workspaceId: string, fields: WorkspaceFields) => c.person<Workspace>('workspacesUpdate', { params: { appId, workspaceId }, body: fields }).then(body),
   remove: (c: BridgeClient, appId: string, workspaceId: string) => c.person<Workspace>('workspacesDelete', { params: { appId, workspaceId } }).then(body),
   /** Which plan the workspace is on: Billing's payer subscription. */
