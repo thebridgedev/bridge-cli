@@ -21,6 +21,8 @@ export interface Deps {
   readonly signInTimeoutMs?: number;
   /** Waits between short-code polls; tests pass one that returns at once. */
   readonly sleep?: (ms: number) => Promise<void>;
+  /** This CLI's version, which it tells Bridge for the app it acts on. @default none: nothing is said */
+  readonly version?: string;
   /** The update notice and `bridge update`; without it neither runs (as in tests that do not ask for them). */
   readonly updates?: UpdateDeps;
 }
@@ -54,6 +56,7 @@ export class Context {
   private issuerFound?: Promise<string>;
   private issuerFrom = '';
   private announced = false;
+  private reported?: Promise<void>;
   private sessionsMade?: Sessions;
 
   constructor(
@@ -142,6 +145,8 @@ export class Context {
   async forApp(): Promise<{ c: BridgeClient; appId: string }> {
     const [c, app] = await Promise.all([this.makeClient(), this.chosenApp()]);
     await this.announce(app);
+    // Once per command, beside it, never waited for: which CLI version acts on the app.
+    if (this.reported === undefined && this.deps.version !== undefined && this.env['BRIDGE_NO_PACKAGE_SEEN'] !== 'true') this.reported = c.packageSeen(app.id, this.deps.version);
     return { c, appId: app.id };
   }
 

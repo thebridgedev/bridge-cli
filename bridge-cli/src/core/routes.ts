@@ -42,12 +42,17 @@ export const ROUTES = {
   revoke: r('POST', 'identity-access', '/apps/{issuerApp}/revoke', 'none'),
   signOut: r('POST', 'identity-access', '/sign-out', 'person'),
   me: r('GET', 'accounts', '/me', 'person'),
+  // Which Bridge package and version runs: said once per command that acts on an app. Information only.
+  packageSeen: r('POST', 'app-registry', '/apps/{appId}/packages-seen', 'person'),
 
   // The app's hosted sign-in look, its sign-in settings, its event log and its email sender.
   brandingGet: r('GET', 'app-registry', '/apps/{appId}/branding', 'person'),
   brandingUpdate: r('PATCH', 'app-registry', '/apps/{appId}/branding', 'person'),
   signInSettingsGet: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
   signInSettingsUpdate: r('PATCH', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
+  // The app's user fields: the built-in ones and its own, each off, optional or required at sign-up.
+  userFieldsGet: r('GET', 'accounts', '/apps/{appId}/user-fields', 'person'),
+  userFieldsSave: r('PUT', 'accounts', '/apps/{appId}/user-fields', 'person'),
   // A social provider's credentials, and a User's passkeys for the app's admins.
   signInProviderSave: r('PUT', 'identity-access', '/apps/{appId}/sign-in-settings/providers/{provider}', 'person'),
   userPasskeysList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/passkeys', 'person'),

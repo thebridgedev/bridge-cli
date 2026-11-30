@@ -57,6 +57,8 @@ export interface SignInSettings {
   readonly bounds?: { readonly lifetimes?: Readonly<Record<string, { readonly min: number; readonly max: number }>> };
   /** Assistants and CLI; absent from an older server. */
   readonly tools?: ToolsSettings;
+  /** What the app's people sign in with: their email or their username; absent from an older server (email). */
+  readonly signInWith?: 'email' | 'username';
 }
 
 /** Which AI assistants may connect to the app's MCP endpoints, and whether its CLI may sign in with a short code. */
@@ -122,6 +124,7 @@ export interface SignInSettingsFields {
   /** Merged into what the app has. */
   tools?: Partial<ToolsSettings>;
   passkeyOffer?: { afterSignIn?: boolean; automatic?: boolean };
+  signInWith?: 'email' | 'username';
 }
 
 /** A passkey of one User, as the app's admins see it: never a key. */
@@ -221,4 +224,33 @@ export async function listEvents(c: BridgeClient, appId: string, filter: { type?
 export const sender = {
   get: (c: BridgeClient, appId: string) => c.person<Sender | null>('senderGet', { params: { appId } }).then((answer) => answer.body),
   set: (c: BridgeClient, appId: string, fields: { address: string; name?: string }) => c.person<Sender>('senderSet', { params: { appId }, body: fields }).then((answer) => answer.body),
+};
+
+/** How a user field is asked at sign-up. */
+export type FieldAsked = 'off' | 'optional' | 'required';
+export type BuiltInField = 'firstName' | 'lastName' | 'username' | 'phoneNumber';
+export type OwnFieldType = 'text' | 'number' | 'integer' | 'email' | 'phone' | 'boolean' | 'regex';
+/** One of the app's own user fields: `label` is its key, which values are stored by; `userLabel` is what people see. */
+export interface OwnField {
+  readonly label: string;
+  readonly userLabel: string | null;
+  readonly type: OwnFieldType;
+  readonly regex: string | null;
+  readonly signUp: FieldAsked;
+}
+/** The app's user fields as Accounts answers them: the built-in ones and its own. Email is always required and is not one of them. */
+export interface UserFields {
+  readonly builtIn: Readonly<Record<BuiltInField, FieldAsked>>;
+  readonly own: readonly OwnField[];
+}
+/** What a save sends: `builtIn` merges into what the app has; `own` is the whole list. */
+export interface UserFieldsChange {
+  builtIn?: Partial<Record<BuiltInField, FieldAsked>>;
+  own?: { label: string; userLabel?: string; type: OwnFieldType; regex?: string; signUp: FieldAsked }[];
+}
+
+/** The app's user fields, as the dashboard's Authentication › Sign-up reads and saves them. */
+export const userFields = {
+  get: (c: BridgeClient, appId: string) => c.person<UserFields>('userFieldsGet', { params: { appId } }).then((answer) => answer.body),
+  save: (c: BridgeClient, appId: string, change: UserFieldsChange) => c.person<UserFields>('userFieldsSave', { params: { appId }, body: change }).then((answer) => answer.body),
 };

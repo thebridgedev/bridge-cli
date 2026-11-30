@@ -127,6 +127,9 @@ export function createFakeBridge() {
   const dryRuns: Json[] = [];
   const secondStepResets: string[] = [];
   let textsRefused = false;
+  /** The app's user fields by app (TBP-89), and whether a change of them is refused as for someone without apps.settings:manage. */
+  const userFieldSettings = new Map<string, Json>();
+  let fieldsRefused = false;
   const eventLogs = new Map<string, Json[]>();
   const senders = new Map<string, Json | null>();
   const schedules = new Map<string, Json[]>();
@@ -468,6 +471,8 @@ export function createFakeBridge() {
     const app = apps.get(appId);
     if (!app || (app['owner'] as Json)['workspace'] !== session.workspace) return notFound();
 
+    // Which Bridge package and version acts on the app: always 202.
+    if (service === 'app-registry' && rest === '/packages-seen' && method === 'POST') return json(202, {});
     if (service === 'app-registry' && rest === '/branding') {
       const current = perApp(brandings, appId, () => ({ scheme: 'auto', colors: {}, radius: 'medium', font: 'system', revision: 1 }) as Json);
       if (method === 'GET') return json(200, current, { etag: `"${String(current['revision'])}"` });
@@ -552,7 +557,7 @@ export function createFakeBridge() {
             passwordHistory: 0,
             passkeyOffer: { afterSignIn: true, automatic: true },
             bounds: { lifetimes: { accessTokenSeconds: { min: 60, max: 300 } } },
-            ...(olderServer ? {} : { tools: { anyAssistant: true, assistants: [], shortCode: false } }),
+            ...(olderServer ? {} : { tools: { anyAssistant: true, assistants: [], shortCode: false }, signInWith: 'email' }),
           }) as Json,
       );
     // A provider's credentials (TBP-134, TBP-859): kept as configured, never read back.
@@ -626,6 +631,21 @@ export function createFakeBridge() {
       if (!perApp(appUsers, appId, () => [] as Json[]).some((each) => each['id'] === resetAt[1])) return notFound();
       secondStepResets.push(resetAt[1] as string);
       return json(200, { reset: true });
+    }
+    // The app's user fields (TBP-89), as Accounts answers them; none on a server from before them.
+    if (service === 'accounts' && rest === '/user-fields') {
+      if (olderServer) return notFound();
+      const current = perApp(userFieldSettings, appId, () => ({ builtIn: { firstName: 'optional', lastName: 'optional', username: 'off', phoneNumber: 'off' }, own: [] }) as Json);
+      if (method === 'GET') return json(200, current);
+      if (fieldsRefused) return json(403, { type: 'about:blank', title: 'Forbidden', status: 403, detail: 'privilege-missing: apps.settings:manage' });
+      for (const [key, asked] of Object.entries((input['builtIn'] as Json | undefined) ?? {})) {
+        if (!['firstName', 'lastName', 'username', 'phoneNumber'].includes(key) || !['off', 'optional', 'required'].includes(String(asked))) return json(409, { message: `${key} is off, optional or required.` });
+      }
+      const own = input['own'] as Json[] | undefined;
+      if (own !== undefined && new Set(own.map((each) => each['label'])).size !== own.length) return json(409, { message: 'Each custom field has a label of its own.' });
+      current['builtIn'] = { ...(current['builtIn'] as Json), ...((input['builtIn'] as Json | undefined) ?? {}) };
+      if (own !== undefined) current['own'] = own.map((each) => ({ label: each['label'], userLabel: each['userLabel'] ?? null, type: each['type'], regex: each['regex'] ?? null, signUp: each['signUp'] ?? 'off' }));
+      return json(200, current);
     }
     if (service === 'identity-access' && rest === '/sign-in-settings') {
       const current = settingsOf();
@@ -1174,6 +1194,11 @@ export function createFakeBridge() {
     /** Answers as a server from before Assistants and CLI. */
     beOlderServer() {
       olderServer = true;
+    },
+    /** The app's user fields as saved (TBP-89), and a change of them refused as for someone without apps.settings:manage. */
+    userFields: (appId: string) => userFieldSettings.get(appId),
+    refuseFieldChanges() {
+      fieldsRefused = true;
     },
     /** The credentials saved for a provider, as the CLI sent them. */
     savedProvider: (appId: string, provider: string) => savedSecrets.get(`${appId}/${provider}`),

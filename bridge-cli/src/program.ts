@@ -18,12 +18,14 @@ import { registerToolsCommands } from './commands/tools.command.js';
 import { registerUpdateCommands } from './commands/update.command.js';
 import { configDir } from './config.js';
 import { noticeOff, startUpdateCheck } from './core/updates.js';
+import { registerUserFieldsCommands } from './commands/user-fields.command.js';
 
 /**
  * The whole command tree. Kept apart from `cli.ts` (which reads the package
  * version) so tests build the real tree with fake dependencies.
  */
-export function buildProgram(deps: Deps, version = '0.0.0'): Command {
+export function buildProgram(given: Deps, version = '0.0.0'): Command {
+  const deps: Deps = given.version === undefined && version !== '0.0.0' ? { ...given, version } : given;
   const program = new Command();
   program
     .name('bridge')
@@ -46,6 +48,8 @@ export function buildProgram(deps: Deps, version = '0.0.0'): Command {
   registerSettingsCommands(program, deps);
   // After the account and settings commands: it adds `workspace limit` and `auth sign-up-protection|leaked-passwords|admin-notices|flagged-sign-ups`.
   registerSecurityCommands(program, deps);
+  // After the auth commands: it adds `auth user-fields` and `auth sign-in-with` to the `auth` group.
+  registerUserFieldsCommands(program, deps);
   // After the app and settings commands: it adds `app tools|mcp` and `user connections|disconnect|sign-out-everywhere`.
   registerToolsCommands(program, deps);
   // After the settings commands: it adds `event auth-attempts` to the `event` group.
