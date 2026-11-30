@@ -106,6 +106,8 @@ export function createFakeBridge() {
   const revoked: string[] = [];
 
   const apps = new Map<string, Json>();
+  /** Bridge's operators' workspace (TBP-86): its Members holding apps:suspend change any app's traffic limit; anyone else gets 404. */
+  let operatorsWorkspace: string | null = null;
   const keys = new Map<string, { id: string; app: string; name: string; privileges: string[]; secret: string; revoked: boolean; expiresInDays?: number }>();
   const plans = new Map<string, Map<string, Json>>();
   const products = new Map<string, Map<string, Json>>();
@@ -458,6 +460,24 @@ export function createFakeBridge() {
 
   /** The developer's routes on their apps (`/apps/{appId}/…`), each only for the workspace that owns the app. */
   function operator(method: string, path: string, url: URL, headers: Record<string, string>, input: Json, session: Session): Response {
+    // An app's own traffic limit (TBP-86): Bridge's operators only, on any customer's app; anyone else is told nothing exists.
+    const listed = /^\/v2\/app-registry\/operators\/workspaces\/([^/]+)\/apps$/.exec(path);
+    const limited = /^\/v2\/app-registry\/apps\/([^/]+)\/traffic-limit$/.exec(path);
+    if (listed || limited) {
+      if (operatorsWorkspace === null || session.workspace !== operatorsWorkspace) return notFound();
+      const shown = (app: Json) => ({ id: app['id'], name: app['name'], state: app['state'], owner: app['owner'], trafficLimit: app['trafficLimit'] ?? null });
+      if (listed) return json(200, [...apps.values()].filter((app) => (app['owner'] as Json)['workspace'] === decodeURIComponent(listed[1] as string)).map(shown));
+      const app = apps.get(decodeURIComponent((limited as RegExpExecArray)[1] as string));
+      if (!app) return notFound();
+      if (method === 'DELETE') {
+        app['trafficLimit'] = null;
+        return json(200, shown(app));
+      }
+      const perMinute = input['perMinute'];
+      if (typeof perMinute !== 'number' || !Number.isInteger(perMinute) || perMinute < 1 || perMinute > 10_000_000) return problem(400, 'invalid', 'perMinute is a whole number from 1 to 10,000,000.');
+      app['trafficLimit'] = perMinute;
+      return json(200, shown(app));
+    }
     if (path === '/v2/app-registry/apps') {
       if (method === 'GET') return json(200, [...apps.values()].filter((app) => (app['owner'] as Json)['workspace'] === session.workspace));
       const given = ((input['addresses'] as { url: string; uses: string[] }[] | undefined) ?? []).map((each) => ({ url: each.url, uses: [...each.uses] }));
@@ -1148,6 +1168,10 @@ export function createFakeBridge() {
       const made: Person = { id: id('person'), firstName: 'Ada', lastName: 'Lovelace', workspaces: [{ id: 'ws-1', name: 'Acme' }], ...person };
       people.set(made.email, made);
       return made;
+    },
+    /** Makes a workspace Bridge's operators' workspace: its Members change apps' traffic limits (TBP-86). */
+    setOperatorsWorkspace(workspace: string | null) {
+      operatorsWorkspace = workspace;
     },
     addApp(fields: { name: string; owner: string }): string {
       const appId = id('app');
