@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-alpha.8] - 2026-11-30
+
+### Added
+
+- **The app's user fields.** `bridge auth user-fields list|add|set|remove`: the built-in fields (off, optional, required at sign-up) and the app's own; `bridge auth sign-in-with email|username`.
+- **The app's sent emails.** `bridge email list` (what was sent and what happened, with filters) and `bridge email unblock <address>`.
+- A command on an app tells Bridge the CLI's version, once, for the app's command center.
+
 ## [1.0.0-alpha.7] - 2026-11-30
 
 ### Added
