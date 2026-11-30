@@ -166,12 +166,17 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
     .option('--return-url <url>', 'Where payers return after checkout ("none" clears it)')
     .option('--auto-redirect', 'Send payers to checkout without asking')
     .option('--no-auto-redirect', 'Ask payers before sending them to checkout')
+    .option('--free-per-person <n|none>', 'How many workspaces one person may start on a free plan or a free trial ("none": no limit)')
     .action(
-      action(deps, async (ctx, opts: { currency?: string; returnUrl?: string; autoRedirect?: boolean }) => {
+      action(deps, async (ctx, opts: { currency?: string; returnUrl?: string; autoRedirect?: boolean; freePerPerson?: string }) => {
         const fields: BillingSettings = {};
         if (opts.currency !== undefined) fields.currency = opts.currency === 'none' ? null : opts.currency.toUpperCase();
         if (opts.returnUrl !== undefined) fields.returnUrl = opts.returnUrl === 'none' ? null : opts.returnUrl;
         if (opts.autoRedirect !== undefined) fields.paymentsAutoRedirect = opts.autoRedirect;
+        if (opts.freePerPerson !== undefined) {
+          if (opts.freePerPerson !== 'none' && !/^\d{1,4}$/.test(opts.freePerPerson)) throw new CliError('invalid', '--free-per-person is a number (0 to 1000), or "none" for no limit.');
+          fields.freePerPerson = opts.freePerPerson === 'none' ? null : Number(opts.freePerPerson);
+        }
         const { c, appId } = await ctx.forApp();
         ctx.io.result(Object.keys(fields).length === 0 ? await billingSettings.get(c, appId) : await billingSettings.update(c, appId, fields));
       }),
