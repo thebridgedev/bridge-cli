@@ -105,6 +105,20 @@ describe('plan commands', () => {
     expect(done.error).toMatchObject({ code: 'invalid' });
   });
 
+  it('limit set refuses a negative, empty or unnamed limit with a clear message and writes nothing; setting it twice is harmless (TBP-276)', async () => {
+    await cli.run(['plan', 'create', 'pro', '--name', 'Pro', '--price', '10 EUR/month', '--no-trial']);
+    const before = fake.requests.filter((r) => r.method === 'PATCH').length;
+    for (const bad of ['exports=-5', 'exports=', '=10', 'exports', 'exports=1.5', 'exports=lots']) {
+      const done = await cli.run(['plan', 'limit', 'set', 'pro', bad]);
+      expect({ bad, error: done.error }).toMatchObject({ bad, error: { code: 'invalid', message: expect.stringMatching(/A limit is/) } });
+    }
+    expect(fake.requests.filter((r) => r.method === 'PATCH')).toHaveLength(before);
+    await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100']);
+    await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100']);
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 100 }] });
+    expect((await cli.run(['plan', 'get', 'pro'])).data).toMatchObject({ limits: [{ metric: 'exports', limit: 100 }] });
+  });
+
   it('the sub-commands change one entry and write the document back', async () => {
     await cli.run(['plan', 'create', 'pro', '--name', 'Pro', '--price', '10 EUR/month', '--no-trial']);
     await cli.run(['plan', 'usage-price', 'set', 'pro', 'api.calls 0.002 EUR/month included 100']);

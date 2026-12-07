@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { billingSettings, connection, metrics, products, taxes, type BillingSettings, type ProductFields } from '../api/billing.js';
 import { CliError } from '../core/errors.js';
-import { parseFeature, parsePrice } from '../money.js';
+import { attachUsage, parseFeature, parsePrice, parseUsagePrice } from '../money.js';
 import { action, collect, type Context, type Deps } from './context.js';
 
 function parseAdds(text: string): { metric: string; add: number } {
@@ -99,6 +99,36 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
       ctx.io.result(await products.remove(c, appId, key));
     }),
   );
+
+  // An add-on's per-unit usage prices, as `plan usage-price` for a plan: each unit of the metric above what the
+  // add-on includes costs the unit amount, billed on the add-on's own line. Billing refuses a metric a plan already bills.
+  const usage = product.command('usage-price').description('Per-unit usage prices on an add-on\'s prices');
+  usage
+    .command('set <product> <usage>')
+    .description('Add or change a usage price ("call.minutes 0.05 EUR/month included 200")')
+    .action(
+      action(deps, async (ctx, key: string, text: string) => {
+        const given = parseUsagePrice(text);
+        const { c, appId } = await ctx.forApp();
+        const current = await products.get(c, appId, key);
+        ctx.io.result(await products.update(c, appId, key, { prices: attachUsage(current.prices ?? [], [given]) }));
+      }),
+    );
+  usage
+    .command('remove <product> <metric>')
+    .description('Remove the usage price on a metric from every price of the add-on')
+    .action(
+      action(deps, async (ctx, key: string, metric: string) => {
+        const { c, appId } = await ctx.forApp();
+        const current = await products.get(c, appId, key);
+        if (!(current.prices ?? []).some((price) => (price.usage ?? []).some((each) => each.metric === metric))) throw new CliError('not-found', `${key} has no usage price on ${metric}.`);
+        const prices = (current.prices ?? []).map(({ usage: list, ...rest }) => {
+          const left = (list ?? []).filter((each) => each.metric !== metric);
+          return left.length === 0 ? rest : { ...rest, usage: left };
+        });
+        ctx.io.result(await products.update(c, appId, key, { prices }));
+      }),
+    );
 
   // ── Metrics ────────────────────────────────────────────────────────────────
   const metric = program.command('metric').description('What the app counts, for usage prices and limits (api.calls and seats are built in)');
