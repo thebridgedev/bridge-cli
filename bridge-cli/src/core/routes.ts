@@ -100,6 +100,10 @@ export const ROUTES = {
   plansArchive: r('POST', 'billing', '/apps/{appId}/plans/{key}/archive', 'person'),
   plansDeletionPreview: r('GET', 'billing', '/apps/{appId}/plans/{key}/deletion-preview', 'person'),
   payerSubscriptionSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/subscription', 'person'),
+  // A workspace's deal (TBP-846): its own prices, discounts and limits, and how it pays (TBP-838); needs billing.deal:manage.
+  payerDetails: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/details', 'person'),
+  payerDealSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
+  payerDealRemove: r('DELETE', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
   productsList: r('GET', 'billing', '/apps/{appId}/products', 'person'),
   productsCreate: r('POST', 'billing', '/apps/{appId}/products', 'person'),
   productsGet: r('GET', 'billing', '/apps/{appId}/products/{key}', 'person'),

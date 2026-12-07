@@ -86,6 +86,15 @@ export const workspaces = {
   remove: (c: BridgeClient, appId: string, workspaceId: string) => c.person<Workspace>('workspacesDelete', { params: { appId, workspaceId } }).then(body),
   /** Which plan the workspace is on: Billing's payer subscription. */
   setPlan: (c: BridgeClient, appId: string, workspaceId: string, fields: { plan: string; interval?: string; currency?: string }) => c.person('payerSubscriptionSet', { params: { appId, workspaceId }, body: fields }).then(body),
+  /** The workspace's deal and how it pays, from Billing's payer details (TBP-846, TBP-838); null deal for list prices. */
+  deal: async (c: BridgeClient, appId: string, workspaceId: string) => {
+    const details = await c.person<{ deal?: unknown; paysBy?: unknown }>('payerDetails', { params: { appId, workspaceId } }).then(body);
+    return { deal: details.deal ?? null, paysBy: details.paysBy ?? null };
+  },
+  /** Sets the workspace's deal: plan, interval, changed lines, usage, the whole-deal discount and paysBy, as Billing takes them. */
+  setDeal: (c: BridgeClient, appId: string, workspaceId: string, deal: Record<string, unknown>) => c.person('payerDealSet', { params: { appId, workspaceId }, body: deal }).then(body),
+  /** Removes the deal: list prices from the next period; the plan and add-ons stay. */
+  removeDeal: (c: BridgeClient, appId: string, workspaceId: string) => c.person('payerDealRemove', { params: { appId, workspaceId } }).then(body),
 
   /** A workspace by its name, which must be unique, else by its id. The names there are, when it is neither. */
   async find(d: Door, wanted: string): Promise<Workspace> {
