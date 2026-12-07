@@ -4,29 +4,32 @@ import { call } from '../core/http.js';
 import { action, type Context, type Deps } from './context.js';
 
 /**
- * The integration guides: what to read before wiring Bridge into app code. They live in Bridge's public repositories
- * and are read from there, the way Bridge's MCP server reads them, so the CLI, the assistant and the docs never differ.
+ * The integration guides: what to read before wiring Bridge into app code. They live in one public place, the `guides`
+ * branch of the bridge-cli repository (only guides, one folder per major version), and are read from there live, the
+ * way Bridge's MCP server reads them, so the CLI and the assistant never differ and a guide fix needs no release.
  * `bridge guide` prints the master prompt; `bridge guide <topic>` one guide; the journeys (`add-login`, `add-paid-plan`,
  * `add-feature-flag`, `add-teams`, `go-live`, `verify-setup`, `whats-wrong`) the same instructions the assistant's
  * commands give, from a terminal.
  *
- * This is CLI 1.0, for the new Bridge: it reads the guides of the 1.0 line, each repository's `v1` branch, and never
- * falls back to the 0.x text on `main` (CLI 0.x keeps reading that). A framework with no 1.0 plugin gets a plain note
- * instead of its 0.x guide.
+ * This is CLI 1.0, for the new Bridge: it reads the 1.0 guides (`v1/`) and never the 0.x text on `main` (CLI 0.x keeps
+ * reading that). A framework with no 1.0 plugin gets a plain note instead of its 0.x guide. There is no local copy:
+ * without the network, Bridge itself cannot be used either, and the CLI says plainly that the guides could not be reached.
  */
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/thebridgedev';
-/** Where the guides are read from: `BRIDGE_GUIDES_BASE_URL` (a local copy laid out as `<repo>/<branch>/<path>`), else GitHub. */
+/** Where the guides are read from: `BRIDGE_GUIDES_BASE_URL` (a copy laid out as GitHub's raw files, `<repo>/<branch>/<path>`), else GitHub. */
 const baseOf = (ctx: Context): string => {
   const given = ctx.deps.env['BRIDGE_GUIDES_BASE_URL']?.trim();
   return given === undefined || given === '' ? DEFAULT_BASE : given.replace(/\/+$/, '');
 };
-const CLI_REPO = 'bridge-cli/v1';
-/** The frameworks with a 1.0 plugin, and the line their guides are on. `javascript` is auth-core, for any other JavaScript app. */
+/** The guides of the 1.0 line: the `guides` branch of the bridge-cli repository, folder `v1`. */
+export const GUIDES = 'bridge-cli/guides/v1';
+const guideUrl = (ctx: Context, path: string): string => `${baseOf(ctx)}/${GUIDES}/${path}`;
+/** The frameworks with a 1.0 plugin, and their folder in the guides. `javascript` is auth-core, for any other JavaScript app. */
 const FRAMEWORKS: Record<string, string> = {
-  svelte: 'bridge-svelte/v1',
-  nestjs: 'bridge-nestjs/v1',
-  javascript: 'auth-core/v1',
+  svelte: 'bridge-svelte',
+  nestjs: 'bridge-nestjs',
+  javascript: 'auth-core',
 };
 /** The frameworks Bridge has a 0.x plugin for and no 1.0 plugin yet. */
 const NOT_YET: readonly string[] = ['react', 'angular', 'nextjs', 'express'];
@@ -42,16 +45,16 @@ const FEATURES: Record<string, readonly string[]> = {
   branding: ['mcp/branding-prompt.md'],
   server: ['mcp/server-prompt.md'],
 };
-/** The guides every framework shares, in the CLI repository. */
+/** The guides every framework shares, in the guides' `prompts` folder. */
 const MASTERS: Record<string, string> = {
-  master: 'bridge-cli/prompts/auth-master-integration-prompt.md',
-  'flags-master': 'bridge-cli/prompts/flags/master.md',
-  'billing-master': 'bridge-cli/prompts/billing/master.md',
-  mechanisms: 'bridge-cli/prompts/mechanisms.md',
-  orientation: 'bridge-cli/prompts/orientation.md',
-  'fit-together': 'bridge-cli/prompts/fit-together.md',
-  'integration-success': 'bridge-cli/prompts/integration-success.md',
-  'mcp-and-cli': 'bridge-cli/prompts/mcp-and-cli.md',
+  master: 'prompts/auth-master-integration-prompt.md',
+  'flags-master': 'prompts/flags/master.md',
+  'billing-master': 'prompts/billing/master.md',
+  mechanisms: 'prompts/mechanisms.md',
+  orientation: 'prompts/orientation.md',
+  'fit-together': 'prompts/fit-together.md',
+  'integration-success': 'prompts/integration-success.md',
+  'mcp-and-cli': 'prompts/mcp-and-cli.md',
 };
 const DECISIONS = ['login', 'teams', 'roles', 'payments', 'feature-control', 'look-and-feel', 'going-live'] as const;
 /** The master that stands in for a decision guide not written yet. */
@@ -168,9 +171,11 @@ async function read(ctx: Context, url: string): Promise<string | null> {
     return String((await call<string>(ctx.deps.fetch, { method: 'GET', url, headers: { accept: 'text/plain' } })).body);
   } catch (error) {
     if (error instanceof CliError && error.kind === 'not-found') return null;
-    const hint = "The guides are read from Bridge's public repositories, so they need the network. Retry, or read them at https://thebridge.dev.";
-    if (error instanceof CliError) throw new CliError(error.kind, error.message, { ...(error.status === undefined ? {} : { status: error.status }), hint });
-    throw new CliError('unavailable', `Could not read the guide at ${url}: ${error instanceof Error ? error.message : String(error)}`, { hint });
+    const hint = "The guides are read live from Bridge's public guides (https://github.com/thebridgedev/bridge-cli/tree/guides), so they need the network, as Bridge itself does. Retry when you are online.";
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = `Bridge's guides could not be reached (${url}): ${reason}`;
+    if (error instanceof CliError) throw new CliError(error.kind, message, { ...(error.status === undefined ? {} : { status: error.status }), hint });
+    throw new CliError('unavailable', message, { hint });
   }
 }
 
@@ -180,7 +185,7 @@ async function frameworkGuide(ctx: Context, framework: string, feature: string):
   const repo = FRAMEWORKS[framework];
   if (repo === undefined) throw new CliError('invalid', `${framework} is not a framework Bridge has a plugin for: ${ALL_FRAMEWORKS.join(', ')}.`);
   for (const path of FEATURES[feature] ?? []) {
-    const found = await read(ctx, `${baseOf(ctx)}/${repo}/${path}`);
+    const found = await read(ctx, guideUrl(ctx, `${repo}/${path}`));
     if (found !== null) return found;
   }
   return null;
@@ -188,11 +193,11 @@ async function frameworkGuide(ctx: Context, framework: string, feature: string):
 
 async function master(ctx: Context, topic: string): Promise<string> {
   const path = MASTERS[topic] as string;
-  return (await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/${path}`)) ?? `# The ${topic} guide is unavailable\n\nNo file at ${baseOf(ctx)}/${CLI_REPO}/${path}.`;
+  return (await read(ctx, guideUrl(ctx, path))) ?? `# The ${topic} guide is unavailable\n\nNo file at ${guideUrl(ctx, path)}.`;
 }
 
 async function decisionGuide(ctx: Context, domain: string): Promise<string> {
-  const found = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/bridge-cli/prompts/decisions/${domain}.md`);
+  const found = await read(ctx, guideUrl(ctx, `prompts/decisions/${domain}.md`));
   if (found !== null) return found;
   const standIn = STAND_IN[domain];
   const note = `# Decision guide: ${domain}: not written yet\n\nIt will appear here without a CLI change.\n\nTake every product decision to the developer rather than choosing for them.`;
@@ -218,7 +223,7 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
     .description('The guides there are, and which features each framework has a guide for')
     .action(
       action(deps, async (ctx) => {
-        const coverage = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/bridge-cli/prompts/guide-coverage.json`);
+        const coverage = await read(ctx, guideUrl(ctx, 'prompts/guide-coverage.json'));
         let frameworks: unknown = null;
         try {
           frameworks = coverage === null ? null : (JSON.parse(coverage) as { frameworks?: unknown }).frameworks;

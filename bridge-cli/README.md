@@ -134,12 +134,13 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `app tools` · `app tools set --any-assistant on\|off --assistant <id>... --short-code on\|off` | Assistants and CLI: which AI assistants may connect to your MCP endpoints (any, by default) and sign-in with a short code (off by default). Browser sign-in for your CLI and MCP sign-in are always on |
 | `app mcp list` · `add <url>` · `remove <url>` | Extra MCP endpoints on other domains; those on your app's own addresses need nothing |
 | `user connections <email\|id>` · `user disconnect <email\|id> [<id>\|--all]` · `user sign-out-everywhere <email\|id>` | A user's connected tools (your CLI, AI assistants), for the app's admins: disconnect one or all, or end every session (`--dry-run`, `--yes`). Also `users` |
+| `auth terms-line [on\|off]` | Sign-up's terms line, "By continuing you accept the Terms of Service and Privacy Policy": on (the default) or off, and whether the links it needs are set |
 | `event list` | The app's event log, newest first |
 | `tenant` · `user` · `token` | The 0.x forms of `workspace`, `member` and `key`, with `--dry-run` on deletes |
 | `flag toggle` · `schedule set` · `schedule clear` · `export` · `import` | A flag's state at a time, and flags as code |
 | `setup communication` · `setup status` · `info app` · `info flags` | The email sender; the readiness checklist; read the app's configuration |
 | `doctor` · `event auth-attempts` · `flag eval` · `flag init` | Check a project against the app; one person's sign-ins; what a flag gives someone; set a project up for flags |
-| `guide` | The integration guides, from Bridge's public repositories |
+| `guide` | The integration guides, read live from Bridge's public guides (see Guides) |
 | `check gates` | Lists every direct role, privilege or plan check in your project, with the flag to use instead |
 | `check mcp` | Lists an MCP endpoint in your project that has no Bridge guard in MCP mode |
 | `update` | Updates the CLI on the line you use (alpha or stable) with the package manager that installed it; through npx or as a project dependency it prints the command to run. Without a terminal it prints the command, or runs it with `--yes` |
@@ -163,6 +164,12 @@ Add `--workspace <id>` to invite into one of your app's workspaces instead (`bri
 ### Roles, members and the pasted Stripe key
 
 These commands run with your sign-in, on the same routes the dashboard uses, so Bridge checks what you may do. Inviting a person emails them, and they join when they accept. Pasting a Stripe key needs a recent sign-in; if yours is older, the CLI says so. The CLI never makes an app key for a command. In CI, set `BRIDGE_APP_KEY` to one of your app's keys and these commands run as your app's own server with that key, with no sign-in.
+
+## Guides
+
+`bridge guide` prints the integration guides that you and your coding agent follow: `bridge guide list` shows them all, and `bridge guide mcp-and-cli` is the one for protecting your app's own MCP endpoint and signing people in to your own CLI. They live in one public place, the [`guides` branch](https://github.com/thebridgedev/bridge-cli/tree/guides) of this repository (only guides, one folder per major version: `v1/`), and every command reads them live from there, as Bridge's MCP server does. They need the network, as Bridge itself does; offline, the command says that the guides could not be reached.
+
+**Publishing a guide fix** is one small step: commit the fix to the `guides` branch and push it. It is live at once for the CLI and the MCP server (the MCP server keeps a guide for up to 5 minutes). No package is published and nothing is deployed. Add or rename a file only together with the CLI and MCP server code that names it, and update `v1/prompts/guide-coverage.json` when a framework guide is added or removed.
 
 ## Output
 

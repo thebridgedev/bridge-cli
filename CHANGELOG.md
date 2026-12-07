@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.0-alpha.9] - 2026-12-07
+
+### Added
+
+- **`bridge auth terms-line [on|off]`** switches sign-up's terms line ("By continuing you accept the Terms of Service and Privacy Policy", on by default) on or off; with no state it shows it. The answer says whether the line is shown at all: only with real Terms of Service and Privacy Policy links, which `bridge app update --terms-of-service <url> --privacy-policy <url>` sets, and it says so while one is missing or a placeholder. `bridge auth config` shows `termsLine`. Needs a Bridge server with the terms line.
+
+### Fixed
+
+- **`bridge guide` reads every guide live from one public place.** The guides now live on the `guides` branch of this repository (only guides, `v1/` for the 1.0 line), and every `bridge guide` command reads them from there, so a guide fix is live at once with no release (see Guides in the README). `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide, the coverage in `bridge guide list` and `bridge guide javascript` no longer say "unavailable" or "not written yet": the `v1` branches they were read from did not have them. Without the network the command says plainly that Bridge's guides could not be reached.
+
 ## [1.0.0-alpha.8] - 2026-11-30
 
 ### Added

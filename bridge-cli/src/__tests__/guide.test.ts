@@ -6,19 +6,19 @@ import { createFakeBridge } from './helpers/fake-bridge';
 import { createCli } from './helpers/run';
 
 const FILES: Record<string, string> = {
-  'bridge-cli/v1/bridge-cli/prompts/auth-master-integration-prompt.md': '# Master',
-  'bridge-cli/v1/bridge-cli/prompts/decisions/payments.md': '# Decide payments',
-  'bridge-cli/v1/bridge-cli/prompts/billing/master.md': '# Billing master',
-  'bridge-cli/v1/bridge-cli/prompts/flags/master.md': '# Flags master',
-  'bridge-cli/v1/bridge-cli/prompts/mechanisms.md': '# Mechanisms',
-  'bridge-cli/v1/bridge-cli/prompts/guide-coverage.json': JSON.stringify({ frameworks: { svelte: ['sdk-auth', 'billing'] } }),
-  'bridge-svelte/v1/mcp/billing-prompt.md': '# Svelte billing',
-  'bridge-svelte/v1/mcp/sdk-auth-prompt.md': '# Svelte auth',
-  'bridge-svelte/v1/mcp/branding-prompt.md': '# Svelte look',
-  'bridge-nestjs/v1/mcp/auth-prompt.md': '# Nest auth',
-  'bridge-nestjs/v1/mcp/feature-flags-prompt.md': '# Nest flags',
-  'auth-core/v1/mcp/integration-prompt.md': '# Core integration',
-  'auth-core/v1/mcp/server-prompt.md': '# Core server',
+  'bridge-cli/guides/v1/prompts/auth-master-integration-prompt.md': '# Master',
+  'bridge-cli/guides/v1/prompts/decisions/payments.md': '# Decide payments',
+  'bridge-cli/guides/v1/prompts/billing/master.md': '# Billing master',
+  'bridge-cli/guides/v1/prompts/flags/master.md': '# Flags master',
+  'bridge-cli/guides/v1/prompts/mechanisms.md': '# Mechanisms',
+  'bridge-cli/guides/v1/prompts/guide-coverage.json': JSON.stringify({ frameworks: { svelte: ['sdk-auth', 'billing'] } }),
+  'bridge-cli/guides/v1/bridge-svelte/mcp/billing-prompt.md': '# Svelte billing',
+  'bridge-cli/guides/v1/bridge-svelte/mcp/sdk-auth-prompt.md': '# Svelte auth',
+  'bridge-cli/guides/v1/bridge-svelte/mcp/branding-prompt.md': '# Svelte look',
+  'bridge-cli/guides/v1/bridge-nestjs/mcp/auth-prompt.md': '# Nest auth',
+  'bridge-cli/guides/v1/bridge-nestjs/mcp/feature-flags-prompt.md': '# Nest flags',
+  'bridge-cli/guides/v1/auth-core/mcp/integration-prompt.md': '# Core integration',
+  'bridge-cli/guides/v1/auth-core/mcp/server-prompt.md': '# Core server',
   // The 0.x line: never read by CLI 1.0, even where v1 has no such file.
   'bridge-cli/main/bridge-cli/prompts/decisions/login.md': '# 0.x login',
   'bridge-svelte/main/mcp/team-prompt.md': '# 0.x Svelte team',
@@ -51,18 +51,18 @@ describe('bridge guide', () => {
     expect((await cli.run(['guide', 'mechanisms', '--json'], { fetch: fetchGuides })).data).toEqual({ topic: 'mechanisms', markdown: '# Mechanisms' });
   });
 
-  it('reads every guide from the 1.0 line, and never from main', async () => {
+  it('reads every guide live from the guides branch, 1.0 folder, and never from main', async () => {
     await cli.run(['guide'], { fetch: fetchGuides });
     await cli.run(['guide', 'svelte', 'auth'], { fetch: fetchGuides });
     await cli.run(['guide', 'nestjs', 'auth'], { fetch: fetchGuides });
     await cli.run(['guide', 'flags', '--framework', 'nestjs'], { fetch: fetchGuides });
     expect(requested).toEqual([
-      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/v1/bridge-cli/prompts/auth-master-integration-prompt.md',
-      'https://raw.githubusercontent.com/thebridgedev/bridge-svelte/v1/mcp/sdk-auth-prompt.md',
+      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/prompts/auth-master-integration-prompt.md',
+      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/bridge-svelte/mcp/sdk-auth-prompt.md',
       // nestjs has no sdk-auth guide: the next file of the feature, still on v1
-      'https://raw.githubusercontent.com/thebridgedev/bridge-nestjs/v1/mcp/sdk-auth-prompt.md',
-      'https://raw.githubusercontent.com/thebridgedev/bridge-nestjs/v1/mcp/auth-prompt.md',
-      'https://raw.githubusercontent.com/thebridgedev/bridge-nestjs/v1/mcp/feature-flags-prompt.md',
+      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/bridge-nestjs/mcp/sdk-auth-prompt.md',
+      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/bridge-nestjs/mcp/auth-prompt.md',
+      'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/bridge-nestjs/mcp/feature-flags-prompt.md',
     ]);
   });
 
@@ -76,7 +76,7 @@ describe('bridge guide', () => {
   it('auth-core is the javascript framework: its integration and server guides', async () => {
     expect((await cli.run(['guide', 'javascript'], { fetch: fetchGuides })).texts).toEqual(['# Core integration']);
     expect((await cli.run(['guide', 'javascript', 'server'], { fetch: fetchGuides })).texts).toEqual(['# Core server']);
-    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/auth-core/v1/mcp/integration-prompt.md', 'https://raw.githubusercontent.com/thebridgedev/auth-core/v1/mcp/server-prompt.md']);
+    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/auth-core/mcp/integration-prompt.md', 'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/auth-core/mcp/server-prompt.md']);
   });
 
   it.each(['react', 'nextjs', 'angular', 'express'])('%s has no 1.0 plugin: a plain note, never its 0.x guide', async (framework) => {
@@ -91,7 +91,7 @@ describe('bridge guide', () => {
   it('BRIDGE_GUIDES_BASE_URL reads the guides from another place, laid out the same way', async () => {
     const local = 'http://127.0.0.1:4599/guides';
     expect((await cli.run(['guide', 'svelte', 'billing'], { fetch: serve(local), env: { BRIDGE_GUIDES_BASE_URL: `${local}/` } })).texts).toEqual(['# Svelte billing']);
-    expect(requested).toEqual([`${local}/bridge-svelte/v1/mcp/billing-prompt.md`]);
+    expect(requested).toEqual([`${local}/bridge-cli/guides/v1/bridge-svelte/mcp/billing-prompt.md`]);
   });
 
   it('decision guides, with the closest master while one is not written', async () => {
@@ -150,7 +150,7 @@ describe('bridge guide', () => {
     expect(listed.journeys).toEqual(['add-login', 'add-paid-plan', 'add-feature-flag', 'add-teams', 'go-live', 'verify-setup', 'whats-wrong']);
     expect(listed.frameworks).toEqual({ svelte: ['sdk-auth', 'billing'] });
     expect(listed.noPluginYet).toEqual(['react', 'angular', 'nextjs', 'express']);
-    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/v1/bridge-cli/prompts/guide-coverage.json']);
+    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/prompts/guide-coverage.json']);
   });
 });
 
@@ -161,7 +161,7 @@ describe('bridge guide mcp-and-cli', () => {
   const guide = readFileSync(join(__dirname, '..', '..', 'prompts', 'mcp-and-cli.md'), 'utf8');
 
   it('reads the guide from the prompts, as the other guides', async () => {
-    const files = { ...FILES, 'bridge-cli/v1/bridge-cli/prompts/mcp-and-cli.md': guide };
+    const files = { ...FILES, 'bridge-cli/guides/v1/prompts/mcp-and-cli.md': guide };
     const fetchIt = async (url: string) => {
       const body = (files as Record<string, string>)[url.replace('https://raw.githubusercontent.com/thebridgedev/', '')];
       return body === undefined ? new Response('404', { status: 404 }) : new Response(body, { status: 200, headers: { 'content-type': 'text/plain' } });
@@ -172,5 +172,34 @@ describe('bridge guide mcp-and-cli', () => {
   it("points at auth-core's MCP mode and CLI helper, and teaches no direct gate", () => {
     for (const name of ['bridgeMcpGuard', 'bridgeMcpMiddleware', 'createBridgeCli', 'bridge check mcp', 'bridge app mcp add']) expect(guide).toContain(name);
     expect(docGateViolations(guide)).toEqual([]);
+  });
+});
+
+describe('bridge guide: one public place, read live', () => {
+  const offline = async (): Promise<Response> => Promise.reject(new TypeError('offline'));
+
+  it.each([
+    ['guide', 'prompts/auth-master-integration-prompt.md'],
+    ['guide mcp-and-cli', 'prompts/mcp-and-cli.md'],
+    ['guide orientation', 'prompts/orientation.md'],
+    ['guide decision teams', 'prompts/decisions/teams.md'],
+    ['guide javascript server', 'auth-core/mcp/server-prompt.md'],
+    ['guide nestjs auth', 'bridge-nestjs/mcp/sdk-auth-prompt.md'],
+  ])('`bridge %s` reads %s from the guides branch, whatever the CLI version', async (command, file) => {
+    const urls: string[] = [];
+    const live = async (url: string) => {
+      urls.push(url);
+      return new Response(`# live ${url}`, { status: 200 });
+    };
+    const run = await cli.run(command.split(' '), { fetch: live, version: '1.0.0-alpha.9' });
+    expect(run.exitCode).toBe(0);
+    expect(urls[0]).toBe(`https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/${file}`);
+  });
+
+  it('without the network it says plainly that the guides could not be reached, and keeps no local copy', async () => {
+    const run = await cli.run(['guide', 'mcp-and-cli'], { fetch: offline });
+    expect(run.error).toMatchObject({ code: 'network' });
+    expect(String(run.error?.['message'])).toContain("Bridge's guides could not be reached");
+    expect(run.texts).toEqual([]);
   });
 });
