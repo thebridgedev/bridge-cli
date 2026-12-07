@@ -104,11 +104,11 @@ export const ROUTES = {
   plansArchive: r('POST', 'billing', '/apps/{appId}/plans/{key}/archive', 'person'),
   plansDeletionPreview: r('GET', 'billing', '/apps/{appId}/plans/{key}/deletion-preview', 'person'),
   payerSubscriptionSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/subscription', 'person'),
-  // A workspace's deal (TBP-846): its own prices, discounts and limits, and how it pays (TBP-838); needs billing.deal:manage.
+  // A workspace's deal: its own prices, discounts and limits, and how it pays; needs billing.deal:manage.
   payerDetails: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/details', 'person'),
   payerDealSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
   payerDealRemove: r('DELETE', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
-  // The buyer's details and the invoice bases (TBP-1015).
+  // The buyer's details and the invoice bases.
   payerUpdate: r('PATCH', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer', 'person'),
   invoicesList: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices', 'person'),
   invoicesReport: r('POST', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices/{id}/{report}', 'person'),

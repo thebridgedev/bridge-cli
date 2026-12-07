@@ -136,7 +136,7 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  // A workspace's deal (TBP-846): its own prices, discounts and limits, and how it pays (TBP-838). Needs billing.deal:manage (Set up
+  // A workspace's deal: its own prices, discounts and limits, and how it pays. Needs billing.deal:manage (Set up
   // deals; the Owner role by default) and a recent sign-in, as setting a plan does.
   const deal = workspace.command('deal').description("One workspace's deal: its own prices and discounts on the plan and add-ons, its usage terms, a discount on the whole deal, and whether it pays by invoice");
   const dealOf = async (ctx: Context, wanted: string) => {
@@ -184,7 +184,7 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  // The buyer's details for invoices and the invoice bases (TBP-1015).
+  // The buyer's details for invoices and the invoice bases.
   const details = workspace.command('billing-details').description("One workspace's billing details for invoices: company name, address, VAT number and invoice email");
   details.command('get <workspace>').action(
     action(deps, async (ctx, wanted: string) => {
