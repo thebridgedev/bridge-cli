@@ -4,6 +4,9 @@
 
 ### Added
 
+- **`bridge workspace deal get|set|remove`**: a workspace's deal, its own prices, discounts and limits, and whether it pays by invoice (TBP-846, TBP-838).
+- **`bridge workspace billing-details get|set`** (`--name`, `--tax-id`, …) and **`bridge workspace invoices list|issued|paid`**: the buyer on the workspace's invoices and each billing period's invoice basis (TBP-1015).
+- **`bridge billing product usage-price set|remove`**: an add-on's usage price, billed on its own metered line (TBP-819). `bridge plan limit set` refuses an empty value (TBP-276).
 - **`bridge tenant create --plan <key> | --no-plan`** sends the plan the workspace starts on with its creation (TBP-844).
 - **`bridge app traffic-limit set|clear|list`**, for Bridge's operators: an app's traffic limit per minute (TBP-86).
 - **`bridge billing settings --free-per-person <n|none>`**: how many free plans or trials one person gets in the app (TBP-881).
