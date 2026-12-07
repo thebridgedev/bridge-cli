@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { appInvites, invites, members, privileges, roles, workspaces, type InviteFields, type RoleFields } from '../api/accounts.js';
 import { CliError, decisionNeeded, isCliError } from '../core/errors.js';
@@ -134,6 +135,106 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
         ctx.io.result(await workspaces.list(await ctx.door(), opts));
       }),
     );
+
+  // A workspace's deal (TBP-846): its own prices, discounts and limits, and how it pays (TBP-838). Needs billing.deal:manage (Set up
+  // deals; the Owner role by default) and a recent sign-in, as setting a plan does.
+  const deal = workspace.command('deal').description("One workspace's deal: its own prices and discounts on the plan and add-ons, its usage terms, a discount on the whole deal, and whether it pays by invoice");
+  const dealOf = async (ctx: Context, wanted: string) => {
+    const { c, appId } = await ctx.forApp();
+    const found = await workspaces.find({ kind: 'session', c, appId }, wanted);
+    return { c, appId, id: found.id };
+  };
+  deal
+    .command('get <workspace>')
+    .description("The workspace's deal (null for list prices) and how it pays")
+    .action(
+      action(deps, async (ctx, wanted: string) => {
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.deal(c, appId, id));
+      }),
+    );
+  deal
+    .command('set <workspace>')
+    .description(
+      'Set the deal from a JSON file: {"plan":"pro","interval":"month","lines":[{"kind":"plan","key":"pro","change":"own_price","value":3900},' +
+        '{"kind":"addon","key":"hotline","change":"percent_off","value":50,"months":null}],"usage":[{"metric":"api.calls","included":50000}],' +
+        '"discount":{"change":"percent_off","value":10,"months":12},"paysBy":{"method":"invoice","daysUntilDue":30}}. Amounts in minor units; months null = for good',
+    )
+    .requiredOption('--file <path>', 'The deal, as JSON')
+    .action(
+      action(deps, async (ctx, wanted: string, opts: { file: string }) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(readFileSync(opts.file, 'utf-8'));
+        } catch (error) {
+          throw new CliError('invalid', `${opts.file} is not a JSON deal: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) throw new CliError('invalid', `${opts.file} holds one JSON object: the deal.`);
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.setDeal(c, appId, id, parsed as Record<string, unknown>));
+      }),
+    );
+  deal
+    .command('remove <workspace>')
+    .description('Remove the deal: every line at its list price from the next period; the plan and add-ons stay')
+    .action(
+      action(deps, async (ctx, wanted: string) => {
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.removeDeal(c, appId, id));
+      }),
+    );
+
+  // The buyer's details for invoices and the invoice bases (TBP-1015).
+  const details = workspace.command('billing-details').description("One workspace's billing details for invoices: company name, address, VAT number and invoice email");
+  details.command('get <workspace>').action(
+    action(deps, async (ctx, wanted: string) => {
+      const { c, appId, id } = await dealOf(ctx, wanted);
+      ctx.io.result(await workspaces.billingDetails(c, appId, id));
+    }),
+  );
+  details
+    .command('set <workspace>')
+    .description('Set them: they apply from the next invoice; earlier ones keep theirs')
+    .option('--name <name>', 'The company name invoices are made out to')
+    .option('--address <text>', 'The postal address, one line')
+    .option('--tax-id <number>', 'The VAT number')
+    .option('--invoice-email <email>', 'Where invoices go')
+    .action(
+      action(deps, async (ctx, wanted: string, opts: { name?: string; address?: string; taxId?: string; invoiceEmail?: string }) => {
+        const fields = { ...(opts.name === undefined ? {} : { name: opts.name }), ...(opts.address === undefined ? {} : { address: opts.address }), ...(opts.taxId === undefined ? {} : { taxId: opts.taxId }), ...(opts.invoiceEmail === undefined ? {} : { invoiceEmail: opts.invoiceEmail }) };
+        if (Object.keys(fields).length === 0) throw new CliError('invalid', 'Nothing to change: give --name, --address, --tax-id or --invoice-email.');
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.setBillingDetails(c, appId, id, fields));
+      }),
+    );
+  const invoice = program.command('invoices').description("A workspace's invoice bases: what each billing period owes, for the app's own invoicing system");
+  invoice
+    .command('list <workspace>')
+    .option('--status <status>', 'open | issued | paid | overdue | given_up | void')
+    .action(
+      action(deps, async (ctx, wanted: string, opts: { status?: string }) => {
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.invoices(c, appId, id, opts.status));
+      }),
+    );
+  invoice
+    .command('issued <workspace> <basis>')
+    .description('Report a basis issued by your invoicing system')
+    .requiredOption('--number <number>', 'The invoice number')
+    .option('--url <url>', 'The https link to its PDF or page')
+    .option('--due <date>', 'Its due date (ISO 8601)')
+    .action(
+      action(deps, async (ctx, wanted: string, basis: string, opts: { number: string; url?: string; due?: string }) => {
+        const { c, appId, id } = await dealOf(ctx, wanted);
+        ctx.io.result(await workspaces.reportInvoice(c, appId, id, basis, 'issued', { number: opts.number, ...(opts.url === undefined ? {} : { url: opts.url }), ...(opts.due === undefined ? {} : { dueAt: opts.due }) }));
+      }),
+    );
+  invoice.command('paid <workspace> <basis>').description('Report a basis paid').action(
+    action(deps, async (ctx, wanted: string, basis: string) => {
+      const { c, appId, id } = await dealOf(ctx, wanted);
+      ctx.io.result(await workspaces.reportInvoice(c, appId, id, basis, 'paid'));
+    }),
+  );
 
   const member = program.command('member').description(`The members of one of the app's workspaces.${KEY_NOTE}`);
   const withWorkspace = (cmd: Command) => cmd.requiredOption('--workspace <id>', 'The workspace (`bridge workspace list` shows them)');

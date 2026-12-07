@@ -909,6 +909,7 @@ export function createFakeBridge() {
     return notFound();
   }
 
+  const deals = new Map<string, Json>();
   function billing(method: string, rest: string, url: URL, input: Json, appId: string): Response {
     if (rest.startsWith('/plans')) return catalog(plans, method, rest, url, input, appId, 'plans');
     if (rest.startsWith('/products')) return catalog(products, method, rest, url, input, appId, 'products');
@@ -941,6 +942,19 @@ export function createFakeBridge() {
       const current = perApp(settings, appId, () => ({ currency: null, paymentsAutoRedirect: false, returnUrl: null }) as Json);
       if (method === 'PATCH') Object.assign(current, input);
       return json(200, current);
+    }
+    // A workspace's deal (TBP-846): kept as sent, answered in the payer's details with how it pays.
+    // The buyer's details and the invoice bases (TBP-1015): echoed.
+    if (/^\/workspaces\/[^/]+\/payer$/.test(rest) && method === 'PATCH') return json(200, { ...input });
+    if (/^\/workspaces\/[^/]+\/invoices$/.test(rest)) return json(200, []);
+    const reported = /^\/workspaces\/[^/]+\/invoices\/([^/]+)\/(issued|paid)$/.exec(rest);
+    if (reported !== null) return json(200, { id: reported[1], status: reported[2], issued: reported[2] === 'issued' ? { ...input } : null });
+    const dealAt = /^\/workspaces\/([^/]+)\/payer\/(deal|details)$/.exec(rest);
+    if (dealAt !== null) {
+      const key = `${appId}/${dealAt[1]}`;
+      if (dealAt[2] === 'deal' && method === 'PUT') deals.set(key, { ...input });
+      if (dealAt[2] === 'deal' && method === 'DELETE') deals.delete(key);
+      return json(200, { email: null, name: null, country: null, trials: [], deal: deals.get(key) ?? null, paysBy: { method: 'card', cardAddedAt: null } });
     }
     if (rest === '/connection') {
       if (method === 'POST') return pasteStripeKey(input, appId);

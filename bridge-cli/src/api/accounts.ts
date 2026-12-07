@@ -90,6 +90,26 @@ export const workspaces = {
   remove: (c: BridgeClient, appId: string, workspaceId: string) => c.person<Workspace>('workspacesDelete', { params: { appId, workspaceId } }).then(body),
   /** Which plan the workspace is on: Billing's payer subscription. */
   setPlan: (c: BridgeClient, appId: string, workspaceId: string, fields: { plan: string; interval?: string; currency?: string }) => c.person('payerSubscriptionSet', { params: { appId, workspaceId }, body: fields }).then(body),
+  /** The workspace's deal and how it pays, from Billing's payer details (TBP-846, TBP-838); null deal for list prices. */
+  deal: async (c: BridgeClient, appId: string, workspaceId: string) => {
+    const details = await c.person<{ deal?: unknown; paysBy?: unknown }>('payerDetails', { params: { appId, workspaceId } }).then(body);
+    return { deal: details.deal ?? null, paysBy: details.paysBy ?? null };
+  },
+  /** Sets the workspace's deal: plan, interval, changed lines, usage, the whole-deal discount and paysBy, as Billing takes them. */
+  setDeal: (c: BridgeClient, appId: string, workspaceId: string, deal: Record<string, unknown>) => c.person('payerDealSet', { params: { appId, workspaceId }, body: deal }).then(body),
+  /** The buyer's details for invoices (TBP-1015): company name, address, VAT number, invoice email. */
+  billingDetails: async (c: BridgeClient, appId: string, workspaceId: string) => {
+    const d = await c.person<Record<string, unknown>>('payerDetails', { params: { appId, workspaceId } }).then(body);
+    return { name: d['name'] ?? null, address: d['address'] ?? null, taxId: d['taxId'] ?? null, invoiceEmail: d['invoiceEmail'] ?? null, country: d['country'] ?? null };
+  },
+  setBillingDetails: (c: BridgeClient, appId: string, workspaceId: string, fields: Record<string, string>) => c.person('payerUpdate', { params: { appId, workspaceId }, body: fields }).then(body),
+  /** The workspace's invoice bases, newest first (TBP-1015). */
+  invoices: (c: BridgeClient, appId: string, workspaceId: string, status?: string) => c.person('invoicesList', { params: { appId, workspaceId }, ...(status === undefined ? {} : { query: { status } }) }).then(body),
+  /** Reports a basis issued (number, PDF link, due date) or paid, as the app's own invoicing system would. */
+  reportInvoice: (c: BridgeClient, appId: string, workspaceId: string, id: string, report: 'issued' | 'paid', fields: Record<string, string> = {}) =>
+    c.person('invoicesReport', { params: { appId, workspaceId, id, report }, body: fields }).then(body),
+  /** Removes the deal: list prices from the next period; the plan and add-ons stay. */
+  removeDeal: (c: BridgeClient, appId: string, workspaceId: string) => c.person('payerDealRemove', { params: { appId, workspaceId } }).then(body),
 
   /** A workspace by its name, which must be unique, else by its id. The names there are, when it is neither. */
   async find(d: Door, wanted: string): Promise<Workspace> {
