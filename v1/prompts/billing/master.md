@@ -161,6 +161,8 @@ Wire the frontend first, then the backend. **When the per-framework guide is don
 
 A signed-in workspace whose plan does not allow using the app is sent to the plan page (on SvelteKit, `/subscription/plan`, served by the subscription catch-all) and can't use the app until it picks a plan. It is the flag `bridge-app-active`, whose rule Bridge keeps for every app: while it is off for the workspace, the paywall shows. **Leave it on unless the developer opts out**; it is the expected first-run experience.
 
+**The server enforces it too.** The paywall in the browser stops nobody who calls the API directly, so every backend checks the same flag on each handler a workspace needs a plan for (at least each one that holds a limit). NestJS: `@RequireFlag('bridge-app-active')` on the handler, or `@RequireFlag({ all: ['bridge-app-active', '<its flag>'] })` when it has a flag of its own (the NestJS billing guide shows it); a workspace with no plan is refused `402 FEATURE_NOT_IN_PLAN`. SvelteKit `+server.ts` or another JavaScript server: `(await bridge.flags.forRequest(request)).enabled('bridge-app-active')` on the auth-core server client before the handler does anything, and answer `402` when it is off.
+
 - Confirm the per-framework guide mounted the subscription pages. Do **not** create a separate welcome page on your own.
 - A dedicated onboarding page such as `/welcome` is a product choice: **ask the developer**. Only if they say yes, add it as the per-framework guide shows and point `billing: { paywall: '/welcome' }` at it.
 - If the developer does **not** want a forced paywall: `billing: { paywall: false }` in `bridgeBootstrap()`. The subscription pages still work for self-serve upgrades.
@@ -174,7 +176,7 @@ Run the terminal checks. If you have a browser tool, run the browser checks too.
 1. **Build**: the project's build command passes, with no TypeScript or import errors
 2. **Plans**: `bridge plan list` shows exactly the confirmed tables: names, prices (a plan with monthly and yearly pricing is one plan with two prices), trials, features and limits
 3. **Stripe**: `bridge stripe status` says Stripe is connected
-4. **The server refuses at the limit** (when a backend was wired): call the limited handler with curl and a signed-in person's token until the limit; the next call answers `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`)
+4. **The server refuses at the limit** (when a backend was wired): call the limited handler with curl and a signed-in person's token until the limit; the next call answers `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`); a person whose workspace has no plan is refused `402` on the first call
 5. **Plan-sold features**: `bridge flag get <key>` for each flag ruled on a plan feature shows `bridge:billing.entitlement.<feature> eq true`
 6. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in the project: every direct role, privilege, plan or plan-feature check it lists becomes a flag. Run it again until it is clean
 
