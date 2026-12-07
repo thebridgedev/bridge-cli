@@ -50,7 +50,7 @@ describe('workspace deal', () => {
   });
 
   it('@TBP-1015 billing-details set and invoices issued, on the console routes', async () => {
-    await cli.run(['workspace', 'billing-details', 'set', 'Customer One', '--company', 'Northwind AB', '--vat', 'SE556677889901', '--invoice-email', 'ap@northwind.example']);
+    await cli.run(['workspace', 'billing-details', 'set', 'Customer One', '--name', 'Northwind AB', '--tax-id', 'SE556677889901', '--invoice-email', 'ap@northwind.example']);
     expect(last('PATCH', '/workspaces/cust-1/payer')?.body).toEqual({ name: 'Northwind AB', taxId: 'SE556677889901', invoiceEmail: 'ap@northwind.example' });
     expect((await cli.run(['workspace', 'billing-details', 'set', 'Customer One'])).error).toMatchObject({ code: 'invalid' });
     await cli.run(['invoices', 'issued', 'Customer One', 'b1', '--number', '2026-0042', '--url', 'https://books.example/42.pdf']);

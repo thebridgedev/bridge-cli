@@ -195,14 +195,14 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
   details
     .command('set <workspace>')
     .description('Set them: they apply from the next invoice; earlier ones keep theirs')
-    .option('--company <name>', 'The company name invoices are made out to')
+    .option('--name <name>', 'The company name invoices are made out to')
     .option('--address <text>', 'The postal address, one line')
-    .option('--vat <number>', 'The VAT number')
+    .option('--tax-id <number>', 'The VAT number')
     .option('--invoice-email <email>', 'Where invoices go')
     .action(
-      action(deps, async (ctx, wanted: string, opts: { company?: string; address?: string; vat?: string; invoiceEmail?: string }) => {
-        const fields = { ...(opts.company === undefined ? {} : { name: opts.company }), ...(opts.address === undefined ? {} : { address: opts.address }), ...(opts.vat === undefined ? {} : { taxId: opts.vat }), ...(opts.invoiceEmail === undefined ? {} : { invoiceEmail: opts.invoiceEmail }) };
-        if (Object.keys(fields).length === 0) throw new CliError('invalid', 'Nothing to change: give --company, --address, --vat or --invoice-email.');
+      action(deps, async (ctx, wanted: string, opts: { name?: string; address?: string; taxId?: string; invoiceEmail?: string }) => {
+        const fields = { ...(opts.name === undefined ? {} : { name: opts.name }), ...(opts.address === undefined ? {} : { address: opts.address }), ...(opts.taxId === undefined ? {} : { taxId: opts.taxId }), ...(opts.invoiceEmail === undefined ? {} : { invoiceEmail: opts.invoiceEmail }) };
+        if (Object.keys(fields).length === 0) throw new CliError('invalid', 'Nothing to change: give --name, --address, --tax-id or --invoice-email.');
         const { c, appId, id } = await dealOf(ctx, wanted);
         ctx.io.result(await workspaces.setBillingDetails(c, appId, id, fields));
       }),
