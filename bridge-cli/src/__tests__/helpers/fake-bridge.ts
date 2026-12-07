@@ -924,6 +924,11 @@ export function createFakeBridge() {
       return json(200, current);
     }
     // A workspace's deal (TBP-846): kept as sent, answered in the payer's details with how it pays.
+    // The buyer's details and the invoice bases (TBP-1015): echoed.
+    if (/^\/workspaces\/[^/]+\/payer$/.test(rest) && method === 'PATCH') return json(200, { ...input });
+    if (/^\/workspaces\/[^/]+\/invoices$/.test(rest)) return json(200, []);
+    const reported = /^\/workspaces\/[^/]+\/invoices\/([^/]+)\/(issued|paid)$/.exec(rest);
+    if (reported !== null) return json(200, { id: reported[1], status: reported[2], issued: reported[2] === 'issued' ? { ...input } : null });
     const dealAt = /^\/workspaces\/([^/]+)\/payer\/(deal|details)$/.exec(rest);
     if (dealAt !== null) {
       const key = `${appId}/${dealAt[1]}`;

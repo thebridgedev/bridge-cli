@@ -104,6 +104,10 @@ export const ROUTES = {
   payerDetails: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/details', 'person'),
   payerDealSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
   payerDealRemove: r('DELETE', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
+  // The buyer's details and the invoice bases (TBP-1015).
+  payerUpdate: r('PATCH', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer', 'person'),
+  invoicesList: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices', 'person'),
+  invoicesReport: r('POST', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices/{id}/{report}', 'person'),
   productsList: r('GET', 'billing', '/apps/{appId}/products', 'person'),
   productsCreate: r('POST', 'billing', '/apps/{appId}/products', 'person'),
   productsGet: r('GET', 'billing', '/apps/{appId}/products/{key}', 'person'),
