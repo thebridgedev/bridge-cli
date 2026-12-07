@@ -137,7 +137,7 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
     );
 
   // A workspace's deal: its own prices, discounts and limits, and how it pays. Needs billing.deal:manage (Set up
-  // deals; the Owner role by default) and a recent sign-in, as setting a plan does.
+  // deals; an Owner holds it by default) and a recent sign-in, as setting a plan does.
   const deal = workspace.command('deal').description("One workspace's deal: its own prices and discounts on the plan and add-ons, its usage terms, a discount on the whole deal, and whether it pays by invoice");
   const dealOf = async (ctx: Context, wanted: string) => {
     const { c, appId } = await ctx.forApp();
