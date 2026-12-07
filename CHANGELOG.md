@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.0-alpha.10] - 2026-12-07
+
+### Added
+
+- **`bridge tenant create --plan <key> | --no-plan`** sends the plan the workspace starts on with its creation (TBP-844).
+- **`bridge app traffic-limit set|clear|list`**, for Bridge's operators: an app's traffic limit per minute (TBP-86).
+- **`bridge billing settings --free-per-person <n|none>`**: how many free plans or trials one person gets in the app (TBP-881).
+
 ## [1.0.0-alpha.9] - 2026-12-07
 
 ### Added
