@@ -12,7 +12,6 @@
   "types": "dist/index.d.ts",
   "files": [
     "dist",
-    "prompts",
     "README.md",
     "LICENSE"
   ],

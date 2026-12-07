@@ -16,8 +16,6 @@ export const program = buildProgram(
     env: process.env,
     io: processIo,
     openBrowser,
-    // The package ships its own guides next to dist/: <package>/prompts.
-    bundledGuides: join(here, '..', 'prompts'),
     updates: {
       installPath: realpathSync(fileURLToPath(import.meta.url)),
       // The package manager's own output goes to stderr, so stdout stays the command's result.

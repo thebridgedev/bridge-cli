@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- **`bridge guide` always has its shared guides.** They are read at this CLI's own release tag (`v<version>`) on GitHub instead of the `v1` branch, and the package now ships them too (`prompts/`): its copy answers when the tag has no such file or GitHub cannot be reached. `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide and the coverage in `bridge guide list` no longer say "unavailable" or "not written yet". `bridge guide javascript` reads auth-core's guides at its 1.0.0-alpha.23 release; the Svelte and NestJS guides are still read from their plugin's `v1` branch.
+- **`bridge guide` reads every guide live from one public place.** The guides now live on the `guides` branch of this repository (only guides, `v1/` for the 1.0 line), and every `bridge guide` command reads them from there, so a guide fix is live at once with no release (see Guides in the README). `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide, the coverage in `bridge guide list` and `bridge guide javascript` no longer say "unavailable" or "not written yet": the `v1` branches they were read from did not have them. Without the network the command says plainly that Bridge's guides could not be reached.
 
 ## [1.0.0-alpha.8] - 2026-11-30
 
