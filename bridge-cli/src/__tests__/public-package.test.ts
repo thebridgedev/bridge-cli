@@ -7,10 +7,11 @@ import { join } from 'node:path';
 
 const PACKAGE = join(__dirname, '..', '..');
 
-function shipped(dir: string): string[] {
+function shipped(dir: string, kind?: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === '__tests__' ? [] : shipped(path);
+    if (statSync(path).isDirectory()) return name === '__tests__' ? [] : shipped(path, kind);
+    if (kind !== undefined) return kind.test(name) ? [path] : [];
     return /\.ts$/.test(name) && !/\.(test|stub)\.ts$/.test(name) ? [path] : [];
   });
 }
@@ -33,6 +34,24 @@ describe('the shipped package', () => {
       const hit = pattern.exec(text);
       expect(hit === null ? null : `${what}: ${hit[0]}`).toBeNull();
     }
+  });
+
+  // The guides ship too (`prompts` in `files`). They may name nblocks: the auth-master prompt tells an assistant how to
+  // recognise Bridge's predecessor in a project it is asked to move over.
+  const prompts = shipped(join(PACKAGE, 'prompts'), /\.(md|json)$/);
+
+  it.each(prompts.map((file) => [file.slice(PACKAGE.length + 1), file]))('%s names nothing internal', (_name, file) => {
+    const text = readFileSync(file, 'utf8');
+    for (const [what, pattern] of FORBIDDEN) {
+      const hit = new RegExp(pattern.source.replace('nblocks|', ''), pattern.flags).exec(text);
+      expect(hit === null ? null : `${what}: ${hit[0]}`).toBeNull();
+    }
+  });
+
+  it('ships its guides', () => {
+    const pkg = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8'));
+    expect(pkg.files).toContain('prompts');
+    expect(prompts.map((file) => file.slice(PACKAGE.length + 1))).toContain(join('prompts', 'mcp-and-cli.md'));
   });
 
   it('is version 1.0 alpha and depends on nothing but commander', () => {

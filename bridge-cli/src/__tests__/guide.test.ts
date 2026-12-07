@@ -174,3 +174,54 @@ describe('bridge guide mcp-and-cli', () => {
     expect(docGateViolations(guide)).toEqual([]);
   });
 });
+
+describe("bridge guide: the package's own copy of the shared guides", () => {
+  const { readFileSync } = jest.requireActual<typeof import('node:fs')>('node:fs');
+  const { join } = jest.requireActual<typeof import('node:path')>('node:path');
+  const PROMPTS = join(__dirname, '..', '..', 'prompts');
+  const own = (name: string) => readFileSync(join(PROMPTS, name), 'utf8');
+  const nothing = async (): Promise<Response> => new Response('404: Not Found', { status: 404 });
+  const offline = async (): Promise<Response> => Promise.reject(new TypeError('offline'));
+
+  it('mcp-and-cli prints the guide when the public 1.0 line has no such file', async () => {
+    const run = await cli.run(['guide', 'mcp-and-cli'], { fetch: nothing, bundledGuides: PROMPTS });
+    expect(run.exitCode).toBe(0);
+    expect(run.texts).toEqual([own('mcp-and-cli.md')]);
+    expect(run.texts[0]).not.toContain('is unavailable');
+  });
+
+  it('the 1.0 line still comes first, so a guide changed there reaches every CLI', async () => {
+    const changed = async (url: string) => (url.endsWith('/bridge-cli/v1/bridge-cli/prompts/mcp-and-cli.md') ? new Response('# Changed on v1', { status: 200 }) : new Response('404', { status: 404 }));
+    expect((await cli.run(['guide', 'mcp-and-cli'], { fetch: changed, bundledGuides: PROMPTS })).texts).toEqual(['# Changed on v1']);
+  });
+
+  it.each([
+    ['guide', 'auth-master-integration-prompt.md'],
+    ['guide flags', 'flags/master.md'],
+    ['guide billing', 'billing/master.md'],
+    ['guide mechanisms', 'mechanisms.md'],
+    ['guide orientation', 'orientation.md'],
+    ['guide fit-together', 'fit-together.md'],
+    ['guide integration-success', 'integration-success.md'],
+    ['guide mcp-and-cli', 'mcp-and-cli.md'],
+    ...['login', 'teams', 'roles', 'payments', 'feature-control', 'look-and-feel', 'going-live'].map((domain) => [`guide decision ${domain}`, `decisions/${domain}.md`]),
+  ])('`bridge %s` resolves from the package, offline too', async (command, file) => {
+    for (const fetch of [nothing, offline]) {
+      const run = await cli.run(command.split(' '), { fetch, bundledGuides: PROMPTS });
+      expect(run.exitCode).toBe(0);
+      expect(run.texts).toEqual([own(file)]);
+    }
+  });
+
+  it('list reads the coverage from the package too, and names mcp-and-cli', async () => {
+    const listed = (await cli.run(['guide', 'list'], { fetch: nothing, bundledGuides: PROMPTS })).data;
+    expect(listed.frameworks).toEqual(JSON.parse(own('guide-coverage.json')).frameworks);
+    expect(listed.shared).toContain('mcp-and-cli');
+    expect(Object.keys(JSON.parse(own('guide-coverage.json')).topics)).toContain('mcp-and-cli');
+  });
+
+  it("a framework's guide is not in the package: missing on the 1.0 line is still missing, and offline still says so", async () => {
+    expect((await cli.run(['guide', 'svelte', 'team'], { fetch: nothing, bundledGuides: PROMPTS })).error).toMatchObject({ code: 'not-found' });
+    expect((await cli.run(['guide', 'svelte'], { fetch: offline, bundledGuides: PROMPTS })).error).toMatchObject({ code: 'network' });
+  });
+});

@@ -25,6 +25,11 @@ export interface Deps {
   readonly version?: string;
   /** The update notice and `bridge update`; without it neither runs (as in tests that do not ask for them). */
   readonly updates?: UpdateDeps;
+  /**
+   * The folder of this package's own copy of its guides (`prompts/`, shipped in the package). `bridge guide` reads a
+   * shared guide from it when the public repository has no such file or cannot be reached. @default none: no copy is read
+   */
+  readonly bundledGuides?: string;
 }
 
 /** What the update notice and `bridge update` need. */

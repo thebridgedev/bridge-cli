@@ -32,6 +32,8 @@ export interface RunOptions {
   fetch?: Fetch;
   /** The CLI's version, which it tells Bridge for the app it acts on. */
   version?: string;
+  /** The folder of the package's own copy of its guides. */
+  bundledGuides?: string;
 }
 
 /** A CLI with its own config dir, a file token store and the fake Bridge. */
@@ -85,6 +87,7 @@ export function createCli(fake: FakeBridge, base: { env?: Record<string, string>
       // Short-code polling waits on the fake's clock, never the real one.
       sleep: async (ms: number) => fake.advance(ms),
       ...(options.version === undefined ? {} : { version: options.version }),
+      ...(options.bundledGuides === undefined ? {} : { bundledGuides: options.bundledGuides }),
     }, base.version);
     // commander's own refusals (a missing option, an unknown command) throw instead of exiting, on every command.
     const quiet = (command: typeof program) => {

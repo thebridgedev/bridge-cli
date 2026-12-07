@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { Command } from 'commander';
 import { CliError } from '../core/errors.js';
 import { call } from '../core/http.js';
@@ -13,6 +15,10 @@ import { action, type Context, type Deps } from './context.js';
  * This is CLI 1.0, for the new Bridge: it reads the guides of the 1.0 line, each repository's `v1` branch, and never
  * falls back to the 0.x text on `main` (CLI 0.x keeps reading that). A framework with no 1.0 plugin gets a plain note
  * instead of its 0.x guide.
+ *
+ * The shared guides (this repository's `prompts/`) also ship in the package. The public `v1` branch is read first, so
+ * a guide changed there reaches every CLI; when it has no such file, or cannot be reached, the package's own copy
+ * answers, so a published CLI always has the guides it names.
  */
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/thebridgedev';
@@ -186,13 +192,39 @@ async function frameworkGuide(ctx: Context, framework: string, feature: string):
   return null;
 }
 
+const CLI_PROMPTS = 'bridge-cli/prompts/';
+
+/** This package's own copy of a shared guide, or null when there is none. */
+async function bundled(ctx: Context, path: string): Promise<string | null> {
+  const dir = ctx.deps.bundledGuides;
+  if (dir === undefined || !path.startsWith(CLI_PROMPTS)) return null;
+  try {
+    return await readFile(join(dir, path.slice(CLI_PROMPTS.length)), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** A shared guide: the 1.0 line's, else this package's own copy; null when neither has it. */
+async function shared(ctx: Context, path: string): Promise<string | null> {
+  let found: string | null;
+  try {
+    found = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/${path}`);
+  } catch (error) {
+    const copy = await bundled(ctx, path);
+    if (copy !== null) return copy;
+    throw error;
+  }
+  return found ?? (await bundled(ctx, path));
+}
+
 async function master(ctx: Context, topic: string): Promise<string> {
   const path = MASTERS[topic] as string;
-  return (await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/${path}`)) ?? `# The ${topic} guide is unavailable\n\nNo file at ${baseOf(ctx)}/${CLI_REPO}/${path}.`;
+  return (await shared(ctx, path)) ?? `# The ${topic} guide is unavailable\n\nNo file at ${baseOf(ctx)}/${CLI_REPO}/${path}.`;
 }
 
 async function decisionGuide(ctx: Context, domain: string): Promise<string> {
-  const found = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/bridge-cli/prompts/decisions/${domain}.md`);
+  const found = await shared(ctx, `${CLI_PROMPTS}decisions/${domain}.md`);
   if (found !== null) return found;
   const standIn = STAND_IN[domain];
   const note = `# Decision guide: ${domain}: not written yet\n\nIt will appear here without a CLI change.\n\nTake every product decision to the developer rather than choosing for them.`;
@@ -218,7 +250,7 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
     .description('The guides there are, and which features each framework has a guide for')
     .action(
       action(deps, async (ctx) => {
-        const coverage = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/bridge-cli/prompts/guide-coverage.json`);
+        const coverage = await shared(ctx, `${CLI_PROMPTS}guide-coverage.json`);
         let frameworks: unknown = null;
         try {
           frameworks = coverage === null ? null : (JSON.parse(coverage) as { frameworks?: unknown }).frameworks;
