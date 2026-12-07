@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [1.0.0-alpha.9] - 2026-12-07
 
 ### Added
 
@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- **`bridge guide` always has its shared guides.** The package now ships them (`prompts/`). The public 1.0 line is still read first, so a guide changed there reaches every CLI; when it has no such file, or GitHub cannot be reached, the package's own copy answers. `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide and the coverage in `bridge guide list` no longer say "unavailable" or "not written yet". The framework guides (`bridge guide svelte|nestjs|javascript ...`) are still read from each plugin's 1.0 line.
+- **`bridge guide` always has its shared guides.** They are read at this CLI's own release tag (`v<version>`) on GitHub instead of the `v1` branch, and the package now ships them too (`prompts/`): its copy answers when the tag has no such file or GitHub cannot be reached. `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide and the coverage in `bridge guide list` no longer say "unavailable" or "not written yet". `bridge guide javascript` reads auth-core's guides at its 1.0.0-alpha.23 release; the Svelte and NestJS guides are still read from their plugin's `v1` branch.
 
 ## [1.0.0-alpha.8] - 2026-11-30
 
