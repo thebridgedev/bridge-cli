@@ -104,7 +104,7 @@ export const plans = {
 export const products = {
   list: (c: BridgeClient, appId: string, archived = false) =>
     c.person<Plan[]>('productsList', { params: { appId }, query: { archived: archived ? 'true' : undefined } }).then(body),
-  get: (c: BridgeClient, appId: string, key: string) => c.person('productsGet', { params: { appId, key } }).then(body),
+  get: (c: BridgeClient, appId: string, key: string) => c.person<ProductFields & { key: string }>('productsGet', { params: { appId, key } }).then(body),
   create: (c: BridgeClient, appId: string, fields: ProductFields & { key: string; name: string; kind: 'addon' | 'one_time' }) =>
     c.person('productsCreate', { params: { appId }, body: fields }).then(body),
   update: (c: BridgeClient, appId: string, key: string, fields: ProductFields) =>

@@ -105,7 +105,7 @@ export function parseFeature(text: string): { key: string; name?: string } {
 /** "api.calls=10000" or "seats=unlimited". */
 export function parseLimit(text: string): { metric: string; limit: number | null } {
   const [metric, value] = text.split('=') as [string, string?];
-  if (!metric || value === undefined) throw new CliError('invalid', `A limit is "<metric>=<n>" or "<metric>=unlimited": ${text}`);
+  if (!metric || value === undefined || value.trim() === '') throw new CliError('invalid', `A limit is "<metric>=<n>" or "<metric>=unlimited": ${text}`);
   if (value === 'unlimited') return { metric, limit: null };
   const limit = Number(value);
   if (!Number.isSafeInteger(limit) || limit < 0) throw new CliError('invalid', `A limit is a whole number or "unlimited": ${text}`);
