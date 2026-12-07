@@ -12,13 +12,13 @@ import { action, type Context, type Deps } from './context.js';
  * `add-feature-flag`, `add-teams`, `go-live`, `verify-setup`, `whats-wrong`) the same instructions the assistant's
  * commands give, from a terminal.
  *
- * This is CLI 1.0, for the new Bridge: it reads the guides of the 1.0 line, each repository's `v1` branch, and never
- * falls back to the 0.x text on `main` (CLI 0.x keeps reading that). A framework with no 1.0 plugin gets a plain note
- * instead of its 0.x guide.
+ * This is CLI 1.0, for the new Bridge: it reads the guides of the 1.0 line and never falls back to the 0.x text on
+ * `main` (CLI 0.x keeps reading that). A framework with no 1.0 plugin gets a plain note instead of its 0.x guide.
  *
- * The shared guides (this repository's `prompts/`) also ship in the package. The public `v1` branch is read first, so
- * a guide changed there reaches every CLI; when it has no such file, or cannot be reached, the package's own copy
- * answers, so a published CLI always has the guides it names.
+ * The shared guides (this repository's `prompts/`) are read at this CLI's own release tag (`v<version>`), so the CLI
+ * gives the guides it was released with; they also ship in the package, whose copy answers when the tag has no such
+ * file or GitHub cannot be reached. auth-core's guides (`javascript`) are read at the auth-core release this CLI was
+ * released with; the Svelte and NestJS guides at their plugin's `v1` branch.
  */
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/thebridgedev';
@@ -27,12 +27,15 @@ const baseOf = (ctx: Context): string => {
   const given = ctx.deps.env['BRIDGE_GUIDES_BASE_URL']?.trim();
   return given === undefined || given === '' ? DEFAULT_BASE : given.replace(/\/+$/, '');
 };
-const CLI_REPO = 'bridge-cli/v1';
+/** The CLI repository at this CLI's own release tag; `v1` for a build that does not know its version. */
+const cliRepo = (ctx: Context): string => `bridge-cli/${ctx.deps.version === undefined ? 'v1' : `v${ctx.deps.version}`}`;
+/** The auth-core release whose guides `bridge guide javascript` gives: the one this CLI was released with. */
+export const AUTH_CORE_GUIDES = 'auth-core/v1.0.0-alpha.23';
 /** The frameworks with a 1.0 plugin, and the line their guides are on. `javascript` is auth-core, for any other JavaScript app. */
 const FRAMEWORKS: Record<string, string> = {
   svelte: 'bridge-svelte/v1',
   nestjs: 'bridge-nestjs/v1',
-  javascript: 'auth-core/v1',
+  javascript: AUTH_CORE_GUIDES,
 };
 /** The frameworks Bridge has a 0.x plugin for and no 1.0 plugin yet. */
 const NOT_YET: readonly string[] = ['react', 'angular', 'nextjs', 'express'];
@@ -205,11 +208,11 @@ async function bundled(ctx: Context, path: string): Promise<string | null> {
   }
 }
 
-/** A shared guide: the 1.0 line's, else this package's own copy; null when neither has it. */
+/** A shared guide: at this CLI's release tag, else this package's own copy; null when neither has it. */
 async function shared(ctx: Context, path: string): Promise<string | null> {
   let found: string | null;
   try {
-    found = await read(ctx, `${baseOf(ctx)}/${CLI_REPO}/${path}`);
+    found = await read(ctx, `${baseOf(ctx)}/${cliRepo(ctx)}/${path}`);
   } catch (error) {
     const copy = await bundled(ctx, path);
     if (copy !== null) return copy;
@@ -220,7 +223,7 @@ async function shared(ctx: Context, path: string): Promise<string | null> {
 
 async function master(ctx: Context, topic: string): Promise<string> {
   const path = MASTERS[topic] as string;
-  return (await shared(ctx, path)) ?? `# The ${topic} guide is unavailable\n\nNo file at ${baseOf(ctx)}/${CLI_REPO}/${path}.`;
+  return (await shared(ctx, path)) ?? `# The ${topic} guide is unavailable\n\nNo file at ${baseOf(ctx)}/${cliRepo(ctx)}/${path}.`;
 }
 
 async function decisionGuide(ctx: Context, domain: string): Promise<string> {

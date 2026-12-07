@@ -17,8 +17,8 @@ const FILES: Record<string, string> = {
   'bridge-svelte/v1/mcp/branding-prompt.md': '# Svelte look',
   'bridge-nestjs/v1/mcp/auth-prompt.md': '# Nest auth',
   'bridge-nestjs/v1/mcp/feature-flags-prompt.md': '# Nest flags',
-  'auth-core/v1/mcp/integration-prompt.md': '# Core integration',
-  'auth-core/v1/mcp/server-prompt.md': '# Core server',
+  'auth-core/v1.0.0-alpha.23/mcp/integration-prompt.md': '# Core integration',
+  'auth-core/v1.0.0-alpha.23/mcp/server-prompt.md': '# Core server',
   // The 0.x line: never read by CLI 1.0, even where v1 has no such file.
   'bridge-cli/main/bridge-cli/prompts/decisions/login.md': '# 0.x login',
   'bridge-svelte/main/mcp/team-prompt.md': '# 0.x Svelte team',
@@ -76,7 +76,8 @@ describe('bridge guide', () => {
   it('auth-core is the javascript framework: its integration and server guides', async () => {
     expect((await cli.run(['guide', 'javascript'], { fetch: fetchGuides })).texts).toEqual(['# Core integration']);
     expect((await cli.run(['guide', 'javascript', 'server'], { fetch: fetchGuides })).texts).toEqual(['# Core server']);
-    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/auth-core/v1/mcp/integration-prompt.md', 'https://raw.githubusercontent.com/thebridgedev/auth-core/v1/mcp/server-prompt.md']);
+    // At the auth-core release this CLI was released with: its tag holds the guides, whatever the v1 branch has.
+    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/auth-core/v1.0.0-alpha.23/mcp/integration-prompt.md', 'https://raw.githubusercontent.com/thebridgedev/auth-core/v1.0.0-alpha.23/mcp/server-prompt.md']);
   });
 
   it.each(['react', 'nextjs', 'angular', 'express'])('%s has no 1.0 plugin: a plain note, never its 0.x guide', async (framework) => {
@@ -190,9 +191,20 @@ describe("bridge guide: the package's own copy of the shared guides", () => {
     expect(run.texts[0]).not.toContain('is unavailable');
   });
 
-  it('the 1.0 line still comes first, so a guide changed there reaches every CLI', async () => {
-    const changed = async (url: string) => (url.endsWith('/bridge-cli/v1/bridge-cli/prompts/mcp-and-cli.md') ? new Response('# Changed on v1', { status: 200 }) : new Response('404', { status: 404 }));
-    expect((await cli.run(['guide', 'mcp-and-cli'], { fetch: changed, bundledGuides: PROMPTS })).texts).toEqual(['# Changed on v1']);
+  it("a released CLI reads the shared guides at its own release tag, never the v1 branch", async () => {
+    const urls: string[] = [];
+    const tagged = async (url: string) => {
+      urls.push(url);
+      return url.endsWith('/bridge-cli/v1.0.0-alpha.9/bridge-cli/prompts/mcp-and-cli.md') ? new Response('# At the tag', { status: 200 }) : new Response('404', { status: 404 });
+    };
+    expect((await cli.run(['guide', 'mcp-and-cli'], { fetch: tagged, bundledGuides: PROMPTS, version: '1.0.0-alpha.9' })).texts).toEqual(['# At the tag']);
+    expect((await cli.run(['guide', 'decision', 'teams'], { fetch: tagged, bundledGuides: PROMPTS, version: '1.0.0-alpha.9' })).texts).toEqual([own('decisions/teams.md')]);
+    expect(urls).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/v1.0.0-alpha.9/bridge-cli/prompts/mcp-and-cli.md', 'https://raw.githubusercontent.com/thebridgedev/bridge-cli/v1.0.0-alpha.9/bridge-cli/prompts/decisions/teams.md']);
+  });
+
+  it('the release tag comes first, the package copy only after it', async () => {
+    const changed = async (url: string) => (url.endsWith('/bridge-cli/v1/bridge-cli/prompts/mcp-and-cli.md') ? new Response('# Read first', { status: 200 }) : new Response('404', { status: 404 }));
+    expect((await cli.run(['guide', 'mcp-and-cli'], { fetch: changed, bundledGuides: PROMPTS })).texts).toEqual(['# Read first']);
   });
 
   it.each([
