@@ -84,7 +84,7 @@ async function change(c: BridgeClient, appId: string, key: string, fn: (plan: Pl
 const priceId = (price: Pick<Price, 'currency' | 'interval'>) => `${price.currency}/${price.interval ?? 'once'}`;
 
 export function registerPlanCommands(program: Command, deps: Deps): void {
-  const plan = program.command('plan').description('Plans: their prices, trials, usage prices, features and limits');
+  const plan = program.command('plan').description('Plans: their prices, trials, usage prices, features and limits. How plans, limits, the server key and the code fit together: `bridge guide billing`');
 
   plan
     .command('list')
@@ -110,7 +110,7 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
   withDocumentOptions(
     plan
       .command('create <key>')
-      .description('Create a plan. The price and whether it has a trial are yours to decide: without them the command stops and asks (DECISION_NEEDED)')
+      .description('Create a plan. The price and whether it has a trial are yours to decide: without them the command stops and asks (DECISION_NEEDED). The app\'s server then holds each limit and usage price on every path that creates the thing, with a key holding billing.usage:write. How plans, limits, the server key and the code fit together: `bridge guide billing`')
       .requiredOption('--name <name>', 'The plan\'s name')
       .option('--trial', 'The plan has a free trial (with --trial-days)')
       .option('--no-trial', 'The plan has no free trial. One of --trial / --no-trial is needed when a price is above 0'),
@@ -221,10 +221,10 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  const usage = plan.command('usage-price').description('Per-unit usage prices on a plan\'s prices');
+  const usage = plan.command('usage-price').description('Per-unit usage prices on a plan\'s prices. How plans, limits, the server key and the code fit together: `bridge guide billing`');
   usage
     .command('set <plan> <usage>')
-    .description('Add or change a usage price ("api.calls 0.002 EUR/month included 10000")')
+    .description('Add or change a usage price ("api.calls 0.002 EUR/month included 10000"). It never refuses; the server still holds each unit so it is counted, with a key holding billing.usage:write. How plans, limits, the server key and the code fit together: `bridge guide billing`')
     .action(
       action(deps, async (ctx, key: string, text: string) => {
         const given = parseUsagePrice(text);
@@ -270,10 +270,10 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  const limit = plan.command('limit').description('How much of a metric a plan allows');
+  const limit = plan.command('limit').description('How much of a metric a plan allows. How plans, limits, the server key and the code fit together: `bridge guide billing`');
   limit
     .command('set <plan> <limit>')
-    .description('Set a limit ("api.calls=10000" or "seats=unlimited")')
+    .description('Set a limit ("api.calls=10000" or "seats=unlimited"). The server enforces it on every path that creates the thing, with a key holding billing.usage:write. How plans, limits, the server key and the code fit together: `bridge guide billing`')
     .action(
       action(deps, async (ctx, key: string, text: string) => {
         const given = parseLimit(text);

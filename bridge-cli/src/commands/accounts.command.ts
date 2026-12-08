@@ -93,8 +93,8 @@ export function registerAccountCommands(program: Command, deps: Deps): void {
     }),
   );
 
-  const privilege = program.command('privilege').description(`The app's privileges, which roles hold.${KEY_NOTE}`);
-  privilege.command('list').action(
+  const privilege = program.command('privilege').description(`The app's own privileges, which roles hold. Bridge's built-in ones (users:read, billing:read, …) are not listed; \`bridge key privileges\` lists every privilege an app key may hold.${KEY_NOTE}`);
+  privilege.command('list').description('The privileges this app made (an empty list means it made none yet); built-in ones are not listed: `bridge key privileges` shows them all').action(
     action(deps, async (ctx) => {
       ctx.io.result(await privileges.list(await ctx.door()));
     }),

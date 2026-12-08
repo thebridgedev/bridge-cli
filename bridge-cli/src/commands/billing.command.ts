@@ -131,7 +131,7 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
     );
 
   // ── Metrics ────────────────────────────────────────────────────────────────
-  const metric = program.command('metric').description('What the app counts, for usage prices and limits (api.calls and seats are built in)');
+  const metric = program.command('metric').description('What the app counts, for usage prices and limits (api.calls and seats are built in). How plans, limits, the server key and the code fit together: `bridge guide billing`');
   metric.command('list').action(
     action(deps, async (ctx) => {
       const { c, appId } = await ctx.forApp();
@@ -140,7 +140,7 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
   );
   metric
     .command('set <key>')
-    .description('Add or change a metric, such as "exports" or "storage.gb"')
+    .description('Add or change a metric, such as "exports" or "storage.gb". The app\'s server counts it, with a key holding billing.usage:write. How plans, limits, the server key and the code fit together: `bridge guide billing`')
     .requiredOption('--kind <kind>', 'counter (adds up each period, such as exports) or gauge (a level, such as storage)')
     .option('--name <name>', 'Its name, as people read it')
     .action(

@@ -21,7 +21,19 @@ export interface KeyFields {
   readonly expiresInDays?: number;
 }
 
+/** A privilege an app key may hold, as Bridge lists them for the key form. */
+export interface KeyPrivilege {
+  readonly key: string;
+  readonly description: string;
+  /** What cannot be undone, or signs in as someone else. */
+  readonly destructive: boolean;
+  readonly [field: string]: unknown;
+}
+
 export const keys = {
+  async privileges(c: BridgeClient, appId: string): Promise<KeyPrivilege[]> {
+    return (await c.person<KeyPrivilege[]>('appKeyPrivilegesList', { params: { appId } })).body;
+  },
   async list(c: BridgeClient, appId: string): Promise<Key[]> {
     return (await c.person<Key[]>('keysList', { params: { appId } })).body;
   },
