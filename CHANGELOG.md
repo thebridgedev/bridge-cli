@@ -2,8 +2,11 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.11] - 2026-12-08
+
 ### Changed
 
+- **Key and plan help name the privilege a server key needs (TBP-1211).** `bridge key create`, `bridge plan limit set` and the billing commands say that the server enforces limits with a key holding `billing.usage:write`, and point to `bridge guide billing`.
 - **A plan, product, metric or tax key the app does not have is named (TBP-1206).** Instead of a bare `Not Found`, `bridge plan limit set enterprise seats=10` (and every other plan, product, metric and tax command) answers `No plan "enterprise" in this app. See its plans with: bridge plan list`. The code stays `not-found` and the status 404.
 
 ### Fixed
