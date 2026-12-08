@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.12] - 2026-12-08
+
+### Added
+
+- **`bridge auth providers set apple --bundle-id <id>` (TBP-860).** Lists the iPhone app bundle IDs that may use Apple's own sign-in sheet (repeatable, up to 10); given alone it changes only the bundle IDs and keeps the key.
+
 ## [1.0.0-alpha.11] - 2026-12-08
 
 ### Changed
