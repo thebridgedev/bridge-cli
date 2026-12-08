@@ -593,7 +593,12 @@ export function createFakeBridge() {
       if (provider !== 'azure' && input['tenantId'] !== undefined) return json(400, { message: 'Only Microsoft takes a tenantId.' });
       const tenant = (input['tenantId'] as string | undefined) ?? 'common';
       savedSecrets.set(`${appId}/${provider}`, input);
-      Object.assign(saved, { configured: true, clientId: input['clientId'], ...(provider === 'azure' ? { tenantId: tenant, audience: ({ common: 'any', organizations: 'work', consumers: 'personal' } as Record<string, string>)[tenant] ?? 'directory', secretExpiresAt: (input['secretExpiresAt'] as string | undefined) ?? '2028-11-27T00:00:00.000Z', secretExpiry: 'ok' } : {}), ...(provider === 'apple' ? { teamId: input['teamId'], keyId: input['keyId'], clientIdWarning: null } : {}) });
+      // Apple's bundle IDs alone (TBP-860): only they change.
+      if (provider === 'apple' && Object.keys(input).every((key) => key === 'bundleIds')) {
+        Object.assign(saved, { bundleIds: input['bundleIds'] });
+        return json(200, current);
+      }
+      Object.assign(saved, { configured: true, clientId: input['clientId'], ...(provider === 'azure' ? { tenantId: tenant, audience: ({ common: 'any', organizations: 'work', consumers: 'personal' } as Record<string, string>)[tenant] ?? 'directory', secretExpiresAt: (input['secretExpiresAt'] as string | undefined) ?? '2028-11-27T00:00:00.000Z', secretExpiry: 'ok' } : {}), ...(provider === 'apple' ? { teamId: input['teamId'], keyId: input['keyId'], bundleIds: input['bundleIds'] ?? saved['bundleIds'] ?? [], clientIdWarning: null } : {}) });
       return json(200, current);
     }
     // A User's connected tools and every session (TBP-854).

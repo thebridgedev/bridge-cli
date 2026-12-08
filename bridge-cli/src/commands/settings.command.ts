@@ -76,7 +76,7 @@ function providerState(settings: SignInSettings, provider: (typeof PROVIDERS)[nu
       ? { whoCanSignIn: saved.audience ?? 'any', ...(saved.audience === 'directory' ? { directory: saved.tenantId ?? null } : {}), secretExpiresAt: saved.secretExpiresAt ?? null, secretExpiry: saved.secretExpiry ?? null }
       : {}),
     // Apple: which key is in use, and the domain to list on the Services ID.
-    ...(provider.key === 'apple' && saved?.configured === true ? { teamId: saved.teamId ?? null, keyId: saved.keyId ?? null, ...(saved.clientIdWarning ? { warning: saved.clientIdWarning } : {}) } : {}),
+    ...(provider.key === 'apple' && saved?.configured === true ? { teamId: saved.teamId ?? null, keyId: saved.keyId ?? null, bundleIds: saved.bundleIds ?? [], ...(saved.clientIdWarning ? { warning: saved.clientIdWarning } : {}) } : {}),
     ...(provider.key === 'apple' && saved?.domain !== undefined ? { domain: saved.domain } : {}),
   };
 }
@@ -579,18 +579,19 @@ export function registerSettingsCommands(program: Command, deps: Deps): void {
   );
   providers
     .command('set <provider>')
-    .description("Save a provider's client ID and secret (google, linkedin, microsoft, github, facebook), or Apple's Services ID, Team ID, Key ID and .p8 key, and print the exact return address to register with it")
-    .requiredOption('--client-id <id>', "The client ID from the provider's console (Microsoft: Application (client) ID; Apple: the Services ID)")
+    .description("Save a provider's client ID and secret (google, linkedin, microsoft, github, facebook), or Apple's Services ID, Team ID, Key ID and .p8 key (and the iPhone apps' bundle IDs), and print the exact return address to register with it")
+    .option('--client-id <id>', "The client ID from the provider's console (Microsoft: Application (client) ID; Apple: the Services ID)")
     .option('--client-secret <secret>', "The client secret (Microsoft: the secret's Value, not its Secret ID); not for Apple")
     .option('--team-id <id>', 'Apple: your Team ID (10 characters, Membership details)')
     .option('--key-id <id>', 'Apple: the Key ID of your Sign in with Apple key (10 characters)')
     .option('--private-key-file <path>', 'Apple: the .p8 key file Apple let you download once (AuthKey_<Key ID>.p8)')
+    .option('--bundle-id <id>', "Apple: a bundle ID of your iPhone or Mac app, for Apple's own sign-in sheet in it (repeat for several; alone, it changes only the bundle IDs)", (value: string, all: string[] = []) => [...all, value])
     .option('--who-can-sign-in <who>', 'Microsoft: any (default) | work | personal | directory')
     .option('--directory <id>', 'Microsoft with --who-can-sign-in directory: the directory (tenant) id or domain')
     .option('--secret-expires-at <date>', 'Microsoft: when the client secret expires, YYYY-MM-DD (default: 24 months from now)')
     .option('--enable', 'Also switch the provider on')
     .action(
-      action(deps, async (ctx, name: string, opts: { clientId: string; clientSecret?: string; teamId?: string; keyId?: string; privateKeyFile?: string; whoCanSignIn?: string; directory?: string; secretExpiresAt?: string; enable?: boolean }) => {
+      action(deps, async (ctx, name: string, opts: { clientId?: string; clientSecret?: string; teamId?: string; keyId?: string; privateKeyFile?: string; bundleId?: string[]; whoCanSignIn?: string; directory?: string; secretExpiresAt?: string; enable?: boolean }) => {
         const provider = providerOf(name);
         if (provider === null) {
           throw new CliError('invalid', `"${name}" is not a provider Bridge offers.`, { hint: `Use one of: ${PROVIDERS.map((each) => each.cli).join(', ')}.` });
@@ -598,7 +599,16 @@ export function registerSettingsCommands(program: Command, deps: Deps): void {
         const microsoft = provider.key === 'azure';
         const apple = provider.key === 'apple';
         const appleGiven = [opts.teamId, opts.keyId, opts.privateKeyFile].filter((each) => each !== undefined).length;
-        if (!apple && appleGiven > 0) throw new CliError('invalid', '--team-id, --key-id and --private-key-file are for Apple only. Nothing was changed.');
+        if (!apple && (appleGiven > 0 || opts.bundleId !== undefined)) throw new CliError('invalid', '--team-id, --key-id, --private-key-file and --bundle-id are for Apple only. Nothing was changed.');
+        // Only the iPhone apps' bundle IDs: Apple's saved key stays as it is.
+        if (apple && opts.bundleId !== undefined && opts.clientId === undefined && appleGiven === 0 && opts.clientSecret === undefined) {
+          const { c, appId } = await ctx.forApp();
+          let settings = await signInSettings.saveProvider(c, appId, 'apple', { bundleIds: opts.bundleId });
+          if (opts.enable === true) settings = await signInSettings.update(c, appId, { social: { apple: true } });
+          return ctx.io.result({ provider: provider.cli, ...providerState(settings, provider) });
+        }
+        if (opts.clientId === undefined || opts.clientId === '') throw new CliError('invalid', '--client-id is required. Nothing was changed.', apple ? { hint: 'Give the Services ID, or only --bundle-id to change the bundle IDs.' } : {});
+        const clientId = opts.clientId;
         if (apple) {
           // Apple: no client secret; the key signs one for each sign-in, on Bridge.
           if (opts.clientSecret !== undefined) throw new CliError('invalid', 'Apple has no client secret. Nothing was changed.', { hint: 'Give --team-id, --key-id and --private-key-file <AuthKey.p8> instead.' });
@@ -610,7 +620,7 @@ export function registerSettingsCommands(program: Command, deps: Deps): void {
             throw new CliError('invalid', `Could not read ${opts.privateKeyFile as string}. Nothing was changed.`, { hint: 'Give the path of the .p8 file you downloaded from Apple.' });
           }
           const { c, appId } = await ctx.forApp();
-          let settings = await signInSettings.saveProvider(c, appId, 'apple', { clientId: opts.clientId, teamId: opts.teamId as string, keyId: opts.keyId as string, privateKey });
+          let settings = await signInSettings.saveProvider(c, appId, 'apple', { clientId, teamId: opts.teamId as string, keyId: opts.keyId as string, privateKey, ...(opts.bundleId === undefined ? {} : { bundleIds: opts.bundleId }) });
           if (opts.enable === true) settings = await signInSettings.update(c, appId, { social: { apple: true } });
           const state = providerState(settings, provider);
           if (state.returnAddress !== undefined) ctx.io.info(`On your Services ID, Configure Sign in with Apple: Domains and Subdomains ${state.domain ?? ''}, Return URL ${state.returnAddress}`);
@@ -625,7 +635,7 @@ export function registerSettingsCommands(program: Command, deps: Deps): void {
         if (opts.secretExpiresAt !== undefined && Number.isNaN(new Date(opts.secretExpiresAt).getTime())) throw new CliError('invalid', '--secret-expires-at is a date such as 2028-11-27.');
         const tenantId = !microsoft ? undefined : who === 'directory' ? (opts.directory as string).trim() : WHO[who as keyof typeof WHO];
         const { c, appId } = await ctx.forApp();
-        let settings = await signInSettings.saveProvider(c, appId, provider.key, { clientId: opts.clientId, clientSecret: opts.clientSecret as string, ...(tenantId === undefined ? {} : { tenantId }), ...(opts.secretExpiresAt === undefined ? {} : { secretExpiresAt: opts.secretExpiresAt }) });
+        let settings = await signInSettings.saveProvider(c, appId, provider.key, { clientId, clientSecret: opts.clientSecret as string, ...(tenantId === undefined ? {} : { tenantId }), ...(opts.secretExpiresAt === undefined ? {} : { secretExpiresAt: opts.secretExpiresAt }) });
         if (opts.enable === true) settings = await signInSettings.update(c, appId, { social: { [provider.key]: true } });
         const state = providerState(settings, provider);
         if (state.returnAddress !== undefined) ctx.io.info(`Register this return address with ${provider.name}: ${state.returnAddress}${microsoft ? ' (platform Web)' : ''}`);

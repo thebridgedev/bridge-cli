@@ -160,6 +160,15 @@ describe('auth providers (TBP-134, TBP-859)', () => {
     expect(set.errors).toEqual([]);
     expect(fake.savedProvider(appId, 'apple')).toEqual({ clientId: 'com.acme.signin', teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey: '-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----' });
     expect(set.data).toMatchObject({ provider: 'apple', name: 'Apple', enabled: true, credentialsSaved: true, teamId: 'TEAM123456', keyId: 'KEY1234567', returnAddress: expect.stringContaining('/federated/apple/return') });
+    // Apple's own sheet in iPhone apps (TBP-860): --bundle-id, repeatable, with the key or alone; Apple's only.
+    const withIds = await cli.run(['auth', 'providers', 'set', 'apple', '--client-id', 'com.acme.signin', '--team-id', 'TEAM123456', '--key-id', 'KEY1234567', '--private-key-file', file, '--bundle-id', 'com.acme.ios']);
+    expect(fake.savedProvider(appId, 'apple')).toMatchObject({ clientId: 'com.acme.signin', bundleIds: ['com.acme.ios'] });
+    expect(withIds.data).toMatchObject({ bundleIds: ['com.acme.ios'] });
+    const alone = await cli.run(['auth', 'providers', 'set', 'apple', '--bundle-id', 'com.acme.ios', '--bundle-id', 'com.acme.mac']);
+    expect(fake.savedProvider(appId, 'apple')).toEqual({ bundleIds: ['com.acme.ios', 'com.acme.mac'] });
+    expect(alone.data).toMatchObject({ credentialsSaved: true, clientId: 'com.acme.signin', bundleIds: ['com.acme.ios', 'com.acme.mac'] });
+    expect((await cli.run(['auth', 'providers', 'set', 'github', '--client-id', 'a', '--client-secret', 'b', '--bundle-id', 'com.acme.ios'])).error).toMatchObject({ code: 'invalid' });
+    expect((await cli.run(['auth', 'providers', 'set', 'github', '--client-secret', 'b'])).error).toMatchObject({ code: 'invalid', message: expect.stringContaining('--client-id') });
     expect(set.infos.join(' ')).toContain('Domains and Subdomains');
     expect(set.infos.join(' ')).toContain('Email Communication');
     expect(JSON.stringify(set.data)).not.toContain('PRIVATE KEY');

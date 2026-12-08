@@ -103,6 +103,8 @@ export interface ProviderView {
   /** Apple only: the Team ID and Key ID in use, the domain to list on the Services ID, and a Services ID that looks wrong. */
   readonly teamId?: string | null;
   readonly keyId?: string | null;
+  /** Apple only: the iPhone and Mac apps' bundle IDs whose own Sign in with Apple sheet Bridge accepts. */
+  readonly bundleIds?: readonly string[];
   readonly domain?: string;
   readonly clientIdWarning?: string | null;
 }
@@ -170,7 +172,7 @@ export const signInSettings = {
   get: (c: BridgeClient, appId: string) => c.person<SignInSettings>('signInSettingsGet', { params: { appId } }).then((answer) => answer.body),
   update: (c: BridgeClient, appId: string, fields: SignInSettingsFields) => c.person<SignInSettings>('signInSettingsUpdate', { params: { appId }, body: fields }).then((answer) => answer.body),
   /** Saves a provider's client ID and secret (and Microsoft's tenant and secret expiry): switches nothing on. */
-  saveProvider: (c: BridgeClient, appId: string, provider: string, fields: { clientId: string; clientSecret: string; tenantId?: string; secretExpiresAt?: string } | { clientId: string; teamId: string; keyId: string; privateKey: string }) =>
+  saveProvider: (c: BridgeClient, appId: string, provider: string, fields: { clientId: string; clientSecret: string; tenantId?: string; secretExpiresAt?: string } | { clientId: string; teamId: string; keyId: string; privateKey: string; bundleIds?: readonly string[] } | { bundleIds: readonly string[] }) =>
     c.person<SignInSettings>('signInProviderSave', { params: { appId, provider }, body: fields }).then((answer) => answer.body),
   /** Who would be locked out if MFA were required in every workspace (`all`) or for these users, with `mfa` the whole choice considered. Changes nothing. */
   mfaDryRun: (c: BridgeClient, appId: string, input: { all?: true; users?: string[]; mfa?: MfaSettings }) =>
