@@ -25,6 +25,8 @@ export interface Feature {
 export interface Limit {
   metric: string;
   limit: number | null;
+  /** `hard`: refused at the limit. `metered`: allowed past it, each unit above billed by a usage price of the plan. Billing reads a missing policy as `hard`. */
+  policy?: 'hard' | 'metered';
 }
 
 export interface Trial {

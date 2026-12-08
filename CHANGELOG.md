@@ -6,6 +6,10 @@
 
 - **A plan, product, metric or tax key the app does not have is named (TBP-1206).** Instead of a bare `Not Found`, `bridge plan limit set enterprise seats=10` (and every other plan, product, metric and tax command) answers `No plan "enterprise" in this app. See its plans with: bridge plan list`. The code stays `not-found` and the status 404.
 
+### Fixed
+
+- **`bridge plan limit set` keeps a limit's policy (TBP-1213).** It sent the limit without saying whether it is a hard stop or metered, so Billing took it as hard and refused it on a plan with a usage price for that metric. A limit the plan has now keeps its policy; a new one is hard unless **`--metered`** is given. On a metric the plan charges per unit, a hard limit is refused before anything is written, with the `--metered` command to run.
+
 ## [1.0.0-alpha.10] - 2026-12-07
 
 ### Added

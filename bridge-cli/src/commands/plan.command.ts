@@ -273,12 +273,25 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
   const limit = plan.command('limit').description('How much of a metric a plan allows');
   limit
     .command('set <plan> <limit>')
-    .description('Set a limit ("api.calls=10000" or "seats=unlimited")')
+    .description('Set a limit ("api.calls=10000" or "seats=unlimited"). A limit the plan has keeps its policy; a new one is hard unless --metered')
+    .option('--metered', 'Allow use past the limit and bill each unit above it by the plan\'s usage price on the metric (`bridge plan usage-price set`)')
     .action(
-      action(deps, async (ctx, key: string, text: string) => {
+      action(deps, async (ctx, key: string, text: string, opts: { metered?: boolean }) => {
         const given = parseLimit(text);
         const { c, appId } = await ctx.forApp();
-        ctx.io.result(await change(c, appId, key, (p) => ({ limits: [...(p.limits ?? []).filter((each) => each.metric !== given.metric), given] })));
+        ctx.io.result(
+          await change(c, appId, key, (p) => {
+            const kept = (p.limits ?? []).find((each) => each.metric === given.metric);
+            const policy = opts.metered === true ? 'metered' : (kept?.policy ?? 'hard');
+            const charged = (p.prices ?? []).some((price) => (price.usage ?? []).some((each) => each.metric === given.metric));
+            if (policy === 'hard' && given.limit !== null && charged) {
+              throw new CliError('invalid', `${key} charges per unit of ${given.metric}, so its limit is metered, not a hard stop.`, {
+                hint: `Add --metered: \`bridge plan limit set ${key} ${text} --metered\`, or remove the usage price first.`,
+              });
+            }
+            return { limits: [...(p.limits ?? []).filter((each) => each.metric !== given.metric), { ...given, policy }] };
+          }),
+        );
       }),
     );
   limit
