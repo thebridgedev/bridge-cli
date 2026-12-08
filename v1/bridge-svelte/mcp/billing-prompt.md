@@ -24,7 +24,7 @@ Plan names, prices, currencies, trials, features and limits are product decision
 | Read them | `list_plans`, `get_plan` | `bridge plan list`, `bridge plan get <key>` |
 | Change one part | `set_plan_price`, `add_plan_feature`, `set_plan_quota` | `bridge plan price set <plan> "<amount> <CURRENCY>/<interval>"`, `bridge plan feature add <plan> <feature>`, `bridge plan limit set <plan> tickets=100` |
 | What the app counts | `list_plan_quotas` | `bridge metric list`, `bridge metric set <key> --kind counter` (or `gauge`) |
-| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `bridge plan update <key> --usage-price "api.calls 0.002 EUR/month included 10000"` |
+| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `bridge plan usage-price set <key> "api.calls 0.002 EUR/month included 10000"` (`bridge plan update` with a list replaces the whole list) |
 | A plan file | `apply_plan` | `bridge plan apply <file>` |
 
 A free plan is a plan with a `0` price. A limit is hard (refused over it); a usage price is metered (the overage is billed, never refused). `seats` is built in: Bridge counts the workspace's members and refuses an invite over the plan's `seats` limit itself.
@@ -100,7 +100,7 @@ A page is a route rule `{ match: '/analytics', featureFlag: 'analytics', redirec
 
 ### The server refuses over the limit
 
-The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, made with `bridge key create --name <name>` (its secret is shown once: put it in the server's secrets as `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable).
+The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, made with `bridge key create --name "api server" --privilege billing.usage:write` (without the privilege every limited call is refused with `503`; its secret is shown once: put it in the server's secrets as `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable).
 
 ```ts
 // src/hooks.server.ts
@@ -137,7 +137,7 @@ export const POST = async (event) => {
 };
 ```
 
-`@nebulr-group/bridge-auth-core` comes with the plugin; add it with `@alpha` if the package manager does not let the app import it. Only count what has no limit to hold: `meter(event, 'exports')` from `@nebulr-group/bridge-svelte/server` reports usage in batches without refusing. A metered limit is never refused; the overage is billed. A NestJS backend uses `@Meter` and the 1.0 plugin's limit checks instead (`bridge guide nestjs billing`).
+`@nebulr-group/bridge-auth-core` comes with the plugin; add it with `@alpha` if the package manager does not let the app import it. Hold every metric a plan limits or prices, on every path that creates the thing (an MCP tool, a job, a form action, not only `+server.ts`): a usage price is a limit that never refuses, so the hold above counts it. Only count what no plan limits or prices: `meter(event, 'exports')` from `@nebulr-group/bridge-svelte/server` reports usage in batches without refusing. A metered limit is never refused; the overage is billed. A NestJS backend uses `@Meter` and the 1.0 plugin's limit checks instead (`bridge guide nestjs billing`).
 
 ### The browser shows where people stand
 

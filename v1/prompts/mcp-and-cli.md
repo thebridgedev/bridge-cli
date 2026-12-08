@@ -14,7 +14,7 @@ const guard = bridgeMcpGuard({ issuer: process.env.BRIDGE_ISSUER!, resource: 'ht
 app.use(bridgeMcpMiddleware(guard)); // before app.post('/mcp', …)
 ```
 
-At the edge, `guard.protect((request, caller) => …)` does the same. A tool reads the caller (user, workspace, privileges, whether it may delete) from `extra.authInfo.extra.caller`. Gate each tool with a feature flag, as any endpoint.
+At the edge, `guard.protect((request, caller) => …)` does the same. A tool reads the caller (user, workspace, privileges, whether it may delete) from `extra.authInfo.extra.caller`. Gate each tool with a feature flag, as any endpoint. A tool that creates something a plan limits or prices holds the limit as the endpoint does, before saving: `const hold = await bridge.usage.hold(actor, metric, { quantity })` before saving, `await hold.confirm()` after, `await hold.giveBack()` if the save failed (`bridge guide mechanisms`).
 
 - `resource` is the endpoint's address exactly as assistants are given it. It must be on one of the app's addresses (`bridge app address list`), localhost in development mode, or listed with `bridge app mcp add <url>` when it is on another domain.
 - Keep your API on the normal guard: it refuses assistants' tokens, and that is the point. Don't widen it.

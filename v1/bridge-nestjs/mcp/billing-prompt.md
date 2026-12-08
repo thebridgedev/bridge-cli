@@ -103,7 +103,26 @@ The frontend reads that `402`: bridge-svelte's `bridgeFetch` opens the upgrade d
 
 ### Without decorators
 
-`BridgeQuotaService` for jobs, bulk work or a check in the middle of a handler: `hold(req, metric)` (then `confirm()` or `giveBack()`), `check(req, metric)` (`{ allowed, used, limit, quota }`, refuses nothing), `assertQuota(req, metric)`, `record(req, metric, …)`, `sync(req, metric, current)`.
+`BridgeQuotaService` for bulk work or a check in the middle of a handler: `hold(req, metric)` (then `confirm()` or `giveBack()`), `check(req, metric)` (`{ allowed, used, limit, quota }`, refuses nothing), `assertQuota(req, metric)`, `record(req, metric, …)`, `sync(req, metric, current)`.
+
+### Outside a route: MCP tools, jobs, workers
+
+**Every path that creates a limited or priced thing holds the limit, not only the HTTP routes.** An MCP tool, a scheduled job or a queue worker has no Nest request, so `@RequireQuota` and `BridgeQuotaService` do not reach it. Use the auth-core server client the module already made, injected as `BRIDGE_SERVER`:
+
+```ts
+import { Inject } from '@nestjs/common';
+import { BRIDGE_SERVER, type Actor, type BridgeServer } from '@nebulr-group/bridge-nestjs';
+
+constructor(@Inject(BRIDGE_SERVER) private readonly bridge: BridgeServer) {}
+
+async exportMany(actor: Actor, ids: string[]) {
+  const hold = await this.bridge.usage.hold(actor, 'exports', { quantity: ids.length }); // throws at a hard limit
+  try { const done = await this.exports.run(ids); await hold.confirm(); return done; }
+  catch (error) { await hold.giveBack(); throw error; }
+}
+```
+
+At the limit `hold` throws; `isLimitReached(error)` (from `@nebulr-group/bridge-auth-core/server`) tells it apart, and a tool answers with a refusal naming the limit. An MCP tool builds the actor from its caller: `{ kind: caller.kind, id: caller.id, personId: caller.userId, workspaceId: caller.workspaceId, sessionId: caller.sessionId, appId: caller.appId, standing: caller.standing }`. Never save first and call `usage.count` after for a limited or priced metric: `count` never refuses.
 
 ### The same limit as a flag
 
@@ -157,11 +176,12 @@ Only when the developer explicitly asks for no flag: `@RequireEntitlement('analy
 ## Checklist
 
 - [ ] Every handler that creates a limited thing has `@RequireQuota` (with `current` for a gauge); every delete has `@SyncQuota`.
+- [ ] Every other path that creates it (MCP tool, job, worker) holds it with `usage.hold` on `BRIDGE_SERVER`; nothing saves first and counts after.
 - [ ] Every handler a workspace needs a plan for (each one with `@RequireQuota`) is gated on `bridge-app-active`, alone or in `{ all: [...] }` with its own flag.
 - [ ] Every plan feature is a flag on the plan feature, with `@RequireFlag`.
 - [ ] No handler reads the plan to decide what someone may do.
 - [ ] No checkout, plan picker or Stripe code on the backend.
-- [ ] `BRIDGE_APP_KEY` is set, server side only.
+- [ ] `BRIDGE_APP_KEY` is set, server side only, and the key holds `billing.usage:write` (`bridge key list`).
 
 ## Verify
 

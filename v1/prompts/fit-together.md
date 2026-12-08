@@ -54,7 +54,7 @@ Bridge works out every flag itself, for the caller of each request, from facts i
 
 ## Limits: count once, on the server
 
-Usage is counted on the server, where the action happens: the backend plugin holds a unit before the handler runs (`@RequireQuota('exports')` in NestJS; `usage.hold` on the auth-core server client elsewhere), refuses at the limit with `402`, and counts it when the handler succeeds. The browser shows the count and opens the upgrade dialog on that `402`; it never reports usage. An app with no server of its own adds one endpoint for the action (a SvelteKit `+server.ts`).
+Usage is counted on the server, where the action happens: the backend plugin holds a unit before the handler runs (`@RequireQuota('exports')` in NestJS; `usage.hold` on the auth-core server client elsewhere), refuses at the limit with `402`, and counts it when the handler succeeds. Every path that creates the thing holds it, an MCP tool or a job as much as a route. The server's app key needs `billing.usage:write`. The browser shows the count and opens the upgrade dialog on that `402`; it never reports usage. An app with no server of its own adds one endpoint for the action (a SvelteKit `+server.ts`).
 
 Counter or gauge: if deleting it frees room, it's a gauge (the server sets how many exist); if it happened, it's a counter (the server counts each one).
 

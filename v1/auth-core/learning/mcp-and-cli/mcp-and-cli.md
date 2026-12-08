@@ -57,6 +57,8 @@ The caller (`McpCaller`) holds, from the checked token only:
 
 Gate each tool the way you gate any endpoint: with a feature flag whose rule names the privilege, not by reading `privileges` yourself.
 
+A tool that creates something a plan limits or prices holds the limit before it saves, as the endpoint does: `const hold = await bridge.usage.hold(actor, metric, { quantity })` before saving, `await hold.confirm()` after, `await hold.giveBack()` if the save failed. An MCP tool builds the actor from its caller: `{ kind: caller.kind, id: caller.id, personId: caller.userId, workspaceId: caller.workspaceId, sessionId: caller.sessionId, appId: caller.appId, standing: caller.standing }`.
+
 ### Which tokens open it
 
 - A token issued **for this endpoint** (its `aud` is the endpoint's address, exactly): an assistant's.

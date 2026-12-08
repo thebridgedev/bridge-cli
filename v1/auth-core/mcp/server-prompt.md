@@ -15,7 +15,7 @@ npm install @nebulr-group/bridge-auth-core@alpha
 | Setting | What | Where it comes from |
 |---|---|---|
 | `BRIDGE_ISSUER` | The app's issuer, the same one the browser uses | `bridge app get` (or the `.env` `bridge app setup` wrote); MCP `get_environment_info` |
-| `BRIDGE_APP_KEY` | The app's secret key, for counting usage, reading limits and server-side flag discovery. Server only, never in a browser bundle | `bridge key create --name server --privilege <privilege>` (made by a person; a key cannot make keys) |
+| `BRIDGE_APP_KEY` | The app's secret key, for counting usage, reading limits and server-side flag discovery. Server only, never in a browser bundle | `bridge key create --name server --privilege billing.usage:write` for counting and limits; add `--privilege flags.discoveries:write` for flag discovery (made by a person; a key cannot make keys) |
 
 There is no API base URL setting. Everything is read from the issuer's metadata.
 
@@ -104,7 +104,9 @@ try {
 - A `metered` limit is never refused; the overage is billed.
 - Short-lived processes call `await bridge.usage.flush()` before ending; `bridge.close()` flushes and stops. To survive a crash, pass `usageStore: fileUsageQueue({ dir })` from `@nebulr-group/bridge-auth-core/server/node`.
 
-All of this needs `appKey`. The workspace whose plan applies is `actor.workspaceId`, or pass `{ workspace }`.
+**Every path that creates the thing holds it**: each route, and also each MCP tool, job or worker that saves one (with `quantity` for several at once). An MCP tool builds the actor from its caller: `{ kind: caller.kind, id: caller.id, personId: caller.userId, workspaceId: caller.workspaceId, sessionId: caller.sessionId, appId: caller.appId, standing: caller.standing }`. Never save first and `usage.count` after for a metric a plan limits or prices: `count` never refuses.
+
+All of this needs `appKey`, holding the privilege `billing.usage:write` (without it every hold is refused and the limit cannot be checked). The workspace whose plan applies is `actor.workspaceId`, or pass `{ workspace }`.
 
 **Reading the workspace's plan on the server** is for showing or logging only. Whether something is open is a flag; how much is a limit. There is no payments code on the server: checkout runs in the browser client (`billing.choosePlan` on `createBridge`).
 

@@ -96,7 +96,7 @@ NestJS does not read `.env` by itself: start with `node --env-file=.env dist/mai
 | Frontend | Backend | When to set it |
 |---|---|---|
 | `PUBLIC_BRIDGE_ISSUER` (or `bridgeBootstrap({ issuer })`) | `BRIDGE_ISSUER` | Always. The same issuer for the frontend and the backend of one app |
-| — | `BRIDGE_APP_KEY` | When the server counts usage or uses the management client. Made with `bridge key create`; never in a browser bundle |
+| — | `BRIDGE_APP_KEY` | When the server counts usage or uses the management client. Made with `bridge key create --name "api server" --privilege billing.usage:write` (counting and limits need that privilege); never in a browser bundle |
 | — | `BRIDGE_WEBHOOK_SECRETS` | When the server receives Bridge's webhooks |
 
 ## 1. Count once, on the server
@@ -126,6 +126,8 @@ const hold = await bridge.usage.hold(actor, 'projects', { decision: requestId })
 try { await createProject(); await hold.confirm(); } catch (error) { await hold.giveBack(); throw error; }
 // at the limit `hold` throws: isLimitReached(error) → Response.json(quotaExceededBody(error), { status: 402 })
 ```
+
+Every path that creates the thing holds it this way: an MCP tool, a job or a worker too, not only the routes (several at once: `{ quantity }`).
 
 `@Meter('tickets.created')` (NestJS) and `meter(event, 'tickets.created')` (SvelteKit server) only count, with no limit: for usage that is billed or shown but never refused.
 

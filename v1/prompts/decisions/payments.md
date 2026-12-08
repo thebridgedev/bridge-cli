@@ -47,10 +47,12 @@ Tell the developer this plainly; it is where integrations go wrong.
 
 1. **The plan holds the number.** A limit is `<metric>=<n>` on the plan; the metric is a counter or a gauge.
 2. **It is enforced on the server, where the action happens.** In NestJS one decorator on the handler that creates the thing, `@RequireQuota('exports')`. It holds a unit before the handler runs: a workspace at its limit gets `402` with `{ code: 'QUOTA_EXCEEDED', metric, used, limit, fix }` and the handler never runs. A `2xx` answer counts the unit; a failure gives it back. If Bridge cannot answer, the request is refused with `503`, never let through. Elsewhere, `usage.hold(actor, metric, …)` on the auth-core server client does the same.
+   **Every path that creates the thing holds it**: each HTTP route, and also each MCP tool, job or worker that saves one (`const hold = await bridge.usage.hold(actor, metric, { quantity })` before saving, `await hold.confirm()` after, `await hold.giveBack()` if the save failed). Saving and then calling `usage.count` never refuses, so the limit is not enforced there.
+   **The server's app key needs `billing.usage:write`**: `bridge key create --name "api server" --privilege billing.usage:write`. Without it every limited call is refused with `503`.
 3. **Gauges send the app's own count.** `@RequireQuota('tickets', { current })` on create and `@SyncQuota('tickets', { current })` on delete, where `current` returns the app's count from its own database. There is no decrement.
 4. **Seats need no code.** Bridge refuses an invite past the seat limit by itself.
 5. **The browser shows the count and explains the refusal; it never counts.** With no code at all, the upgrade dialog opens on the server's `402` (through `bridgeFetch`), names the limit and links to the plan page; someone who may not manage billing is told who to ask. Disabling a button before the click (`<QuotaGate>`) or showing "8 of 10" (`useQuota`) is optional.
-6. **A usage price never refuses.** `--usage-price "exports 0.05 EUR/month included 100"`: past the included amount each unit is billed through Stripe.
+6. **A usage price never refuses.** `--usage-price "exports 0.05 EUR/month included 100"`: past the included amount each unit is billed through Stripe. The server still holds each unit as in 2, so it is counted. "10 USD a month, 3 included, then 1 USD each" is one command: `bridge plan create pro --name Pro --price "10 USD/month" --usage-price "<metric> 1 USD/month included 3"` plus `--no-trial` or `--trial-days <n>`.
 7. **A feature a plan sells goes in the plan's features list, and a flag controls it.** `analytics` on `pro` makes `bridge:billing.entitlement.analytics` true on Pro and false elsewhere; the flag that controls the feature has the rule `bridge:billing.entitlement.analytics eq true`, so the rule never names a plan. On the server a flag-gated endpoint the plan keeps off answers `402 FEATURE_NOT_IN_PLAN`, which opens the upgrade dialog too.
 8. **The plan page** (`/subscription/plan`) appears while the flag `bridge-app-active` is off for the workspace: the paywall.
 
@@ -67,6 +69,7 @@ The flag and its rule are set up in the **feature-control** guide.
 | Add another price | `set_plan_price` | `bridge plan price set pro "290 USD/year"` |
 | Add a limit | `set_plan_quota` | `bridge plan limit set pro tickets=100` |
 | A per-unit price | `set_plan_quota` (`policy: metered`) | `bridge plan usage-price set pro "exports 0.05 USD/month included 100"` |
+| The server's key (counting and limits) | — (a person makes it) | `bridge key create --name "api server" --privilege billing.usage:write` |
 | Add a feature the plan sells | `add_plan_feature` | `bridge plan feature add pro analytics=Analytics` |
 | Remove a plan no workspace is on | `delete_plan` | `bridge plan delete pro` |
 | Stop selling a plan workspaces are on (they keep it) | `archive_plan` | `bridge plan archive pro` |
@@ -78,7 +81,7 @@ The flag and its rule are set up in the **feature-control** guide.
 
 1. `list_plans` / `bridge plan list` matches the tables the developer confirmed; a plan with monthly and yearly pricing is one plan.
 2. `get_stripe_status` / `bridge stripe status`: connected.
-3. At the limit, call the limited handler with curl and a signed-in person's token: it answers `402 QUOTA_EXCEEDED`. In the app, the upgrade dialog opens and names the limit (a browser check).
+3. At the limit, call the limited handler with curl and a signed-in person's token: it answers `402 QUOTA_EXCEEDED`. Every other path that creates the thing (an MCP tool, the app's CLI) is refused at the limit too. In the app, the upgrade dialog opens and names the limit (a browser check).
 4. A paid plan opens Stripe Checkout and returns to the subscription page on the new plan (a browser check).
 
 Checks 3 (in the app) and 4 need a browser: without a browser tool, list them for the developer and start the summary with "Heads up: not verified in a browser".

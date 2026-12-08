@@ -48,7 +48,8 @@ Scan the current directory and its immediate subdirectories for `package.json` f
 - `bridge plan list`: are plans defined, with prices?
 - The subscription pages are served (the file above)
 - `<BillingNotice />` in the root layout, so trial ends and failed payments are shown
-- Every server handler that creates a limited thing holds the limit (NestJS: `@RequireQuota`; SvelteKit or another server: `usage.hold` on the auth-core server client)
+- Every code path that creates a limited or counted thing holds the limit: each HTTP handler (NestJS: `@RequireQuota`; SvelteKit or another server: `usage.hold` on the auth-core server client), and also each MCP tool, job, queue worker or webhook that creates one (`usage.hold` on the auth-core server client). Search the code for every place that saves the thing, not only the routes
+- The server's `BRIDGE_APP_KEY` holds the privilege `billing.usage:write` (`bridge key list`)
 
 **Decision:** fully wired → skip to **Step 5** and verify; partly wired → tell the user exactly what's missing and add only that; plans missing → continue from Step 3.
 
@@ -143,7 +144,19 @@ bridge plan list
 
 A paid plan needs `--trial-days <n>` (add `--card-required` to ask for a card up front) or `--no-trial`: without one the command stops and asks (`DECISION_NEEDED`), and nothing is created. To change one entry later: `bridge plan price set`, `bridge plan limit set`, `bridge plan feature add`, `bridge plan usage-price set`; `bridge plan update <key>` with a list replaces that whole list.
 
-**Where the limit is enforced: on the server, where the action happens.** Bridge counts the usage your server reports and knows each plan's limit; the server holds a unit before it does the thing, and refuses at the limit with `402`. NestJS: `@RequireQuota('exports')` on the handler (a counter), `@RequireQuota('projects', { current })` with `@SyncQuota('projects', { current })` on delete (a gauge). SvelteKit `+server.ts` or another JavaScript server: the auth-core server client's `usage.hold(actor, metric, …)`. The browser shows the numbers and the upgrade dialog from the same limit, and never counts. `bridge guide mechanisms` has the whole model.
+**The server's app key.** The server holds and counts usage with `BRIDGE_APP_KEY`, and the key needs the privilege `billing.usage:write`. Make it with the privilege, or every limited call fails with `503` ("could not be checked"):
+
+```bash
+bridge key create --name "api server" --privilege billing.usage:write
+```
+
+Add `--privilege flags.discoveries:write` too if the server reads flags with the key. A key's privileges are set when it is made: to add one, make a new key, put it in the server's secrets and revoke the old one (`bridge key revoke <id>`). The secret is shown once; write it straight into the server's `.env`, never print it.
+
+**Where the limit is enforced: on the server, where the action happens.** Bridge counts the usage your server reports and knows each plan's limit; the server holds a unit before it does the thing, and refuses at the limit with `402`. NestJS: `@RequireQuota('exports')` on the handler (a counter), `@RequireQuota('projects', { current })` with `@SyncQuota('projects', { current })` on delete (a gauge). SvelteKit `+server.ts` or another JavaScript server: the auth-core server client's `usage.hold(actor, metric, …)`.
+
+**Every path that creates the thing holds the limit, not only HTTP routes.** An MCP tool, a job, a queue worker or a webhook that saves one holds it too, with the auth-core server client (in NestJS the same client is injected as `BRIDGE_SERVER`): `const hold = await bridge.usage.hold(actor, metric, { quantity })` before saving, `await hold.confirm()` after, `await hold.giveBack()` if the save failed. For a tool that saves several at once, hold them all in one call with `quantity`. Never save first and call `usage.count` after for a metric a plan limits or prices: `count` never refuses, so a hard limit is not enforced on that path. Hold a usage-priced metric the same way: the hold never refuses a usage price, and a hard limit added to the plan later then works with no code change.
+
+The browser shows the numbers and the upgrade dialog from the same limit, and never counts. `bridge guide mechanisms` has the whole model.
 
 ## Step 4 — Fetch and apply the per-framework guide
 
@@ -176,9 +189,10 @@ Run the terminal checks. If you have a browser tool, run the browser checks too.
 1. **Build**: the project's build command passes, with no TypeScript or import errors
 2. **Plans**: `bridge plan list` shows exactly the confirmed tables: names, prices (a plan with monthly and yearly pricing is one plan with two prices), trials, features and limits
 3. **Stripe**: `bridge stripe status` says Stripe is connected
-4. **The server refuses at the limit** (when a backend was wired): call the limited handler with curl and a signed-in person's token until the limit; the next call answers `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`); a person whose workspace has no plan is refused `402` on the first call
-5. **Plan-sold features**: `bridge flag get <key>` for each flag ruled on a plan feature shows `bridge:billing.entitlement.<feature> eq true`
-6. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in the project: every direct role, privilege, plan or plan-feature check it lists becomes a flag. Run it again until it is clean
+4. **The server refuses at the limit** (when a backend was wired): call the limited handler with curl and a signed-in person's token until the limit; the next call answers `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`); a person whose workspace has no plan is refused `402` on the first call. Do the same through every other path that creates the thing (an MCP tool, the app's CLI): at the limit it is refused too, and nothing is saved
+5. **App key**: `bridge key list` shows the server's key with `billing.usage:write`; the server's log has no "needs the privilege" warning after a limited call
+6. **Plan-sold features**: `bridge flag get <key>` for each flag ruled on a plan feature shows `bridge:billing.entitlement.<feature> eq true`
+7. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in the project: every direct role, privilege, plan or plan-feature check it lists becomes a flag. Run it again until it is clean
 
 ### Browser checks
 
@@ -216,6 +230,6 @@ Do not run these automatically: the developer decides when they want each.
 | Setting | At the limit | When to use |
 |--------|-----------------|-------------|
 | a limit (`--limit <metric>=<n>`) | the server holds a unit before the action and refuses with `402 QUOTA_EXCEEDED` | projects, seats, anything included up to a number |
-| a usage price (`--usage-price "<metric> <amount> <CURRENCY>/<interval> included <n>"`) | never refuses; each unit above the included amount is billed through Stripe | API calls, exports, storage |
+| a usage price (`--usage-price "<metric> <amount> <CURRENCY>/<interval> included <n>"`) | never refuses; each unit above the included amount is billed through Stripe. The server still holds each unit (as above) so it is counted | API calls, exports, storage, "N included, then $1 each" |
 
 The refusal comes from **your** server: the backend plugin reads the limit and answers `402` before the handler runs, and if Bridge cannot answer it refuses with `503`, never lets the call through. The browser shows the limit and the upgrade dialog. Seats are the one limit Bridge refuses on its own, at the invite.
