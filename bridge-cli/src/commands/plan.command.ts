@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { InvalidArgumentError, type Command } from 'commander';
-import { plans, type Plan, type PlanFields, type Price } from '../api/billing.js';
+import { plans, type Limit, type Plan, type PlanFields, type Price } from '../api/billing.js';
 import type { BridgeClient } from '../client.js';
 import { CliError, decisionNeeded, type DecisionField } from '../core/errors.js';
 import { attachUsage, parseCurrencyInterval, parseFeature, parseLimit, parsePrice, parseUsagePrice } from '../money.js';
@@ -42,6 +42,24 @@ function planFields(opts: DocumentOptions): PlanFields {
   return fields;
 }
 
+/**
+ * Gives every limit its policy: the one written with it, else the one the plan's limit on that metric has, else hard.
+ * Billing reads a missing policy as hard, so leaving it out would turn a metered limit into a hard stop. A hard limit on
+ * a metric the plan charges per unit is refused here, before anything is written, as Billing would refuse it.
+ */
+function withPolicies(key: string, limits: readonly Limit[], had: readonly Limit[], prices: readonly Price[]): Limit[] {
+  return limits.map((given) => {
+    const policy = given.policy ?? had.find((each) => each.metric === given.metric)?.policy ?? 'hard';
+    const charged = prices.some((price) => (price.usage ?? []).some((each) => each.metric === given.metric));
+    if (policy === 'hard' && given.limit !== null && charged) {
+      throw new CliError('invalid', `${key} charges per unit of ${given.metric}, so its limit is metered, not a hard stop.`, {
+        hint: `Make the limit metered (\`bridge plan limit set ${key} ${given.metric}=${String(given.limit)} --metered\`, or "${given.metric}=${String(given.limit)} metered" in --limit), or remove the usage price first.`,
+      });
+    }
+    return { ...given, policy };
+  });
+}
+
 const PRICE_FLAG = '--price "<amount> <CURRENCY>/<interval>"';
 
 /**
@@ -71,7 +89,7 @@ const withDocumentOptions = (cmd: Command) =>
     .option('--price <price>', PRICE_HELP, collect)
     .option('--usage-price <usage>', USAGE_HELP, collect)
     .option('--feature <feature>', 'A feature the plan includes, "<key>" or "<key>=<name>"; repeat for several', collect)
-    .option('--limit <limit>', 'A limit, "<metric>=<n>" or "<metric>=unlimited"; repeat for several', collect)
+    .option('--limit <limit>', 'A limit, "<metric>=<n>" or "<metric>=unlimited", then optionally "metered" or "hard" ("api.calls=10000 metered"). Without it a limit the plan has keeps its policy and a new one is hard; repeat for several', collect)
     .option('--trial-days <days>', 'A free trial of this many days', trialDays)
     .option('--card-required', 'The trial asks for a card up front');
 
@@ -79,6 +97,16 @@ const withDocumentOptions = (cmd: Command) =>
 async function change(c: BridgeClient, appId: string, key: string, fn: (plan: Plan) => PlanFields): Promise<Plan> {
   const plan = await plans.get(c, appId, key);
   return plans.update(c, appId, key, fn(plan));
+}
+
+/** The limits of the plan, or none when the app has no plan of that key yet. */
+async function existingLimits(c: BridgeClient, appId: string, key: string): Promise<Limit[]> {
+  try {
+    return (await plans.get(c, appId, key)).limits ?? [];
+  } catch (error) {
+    if (error instanceof CliError && error.kind === 'not-found') return [];
+    throw error;
+  }
 }
 
 const priceId = (price: Pick<Price, 'currency' | 'interval'>) => `${price.currency}/${price.interval ?? 'once'}`;
@@ -121,6 +149,7 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
       if (missing.length > 0) {
         throw decisionNeeded('bridge plan create', missing, opts.price === undefined ? 'The currency and the trial are not needed if the price is 0.' : undefined);
       }
+      if (fields.limits !== undefined) fields.limits = withPolicies(key, fields.limits, [], fields.prices ?? []);
       const { c, appId } = await ctx.forApp();
       ctx.io.result(await plans.create(c, appId, { ...fields, key, name: opts.name as string }));
     }),
@@ -137,6 +166,10 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
       const fields = planFields(opts);
       if (Object.keys(fields).length === 0) throw new CliError('invalid', 'Nothing to change.');
       const { c, appId } = await ctx.forApp();
+      if (fields.limits !== undefined) {
+        const had = await plans.get(c, appId, key);
+        fields.limits = withPolicies(key, fields.limits, had.limits ?? [], fields.prices ?? had.prices ?? []);
+      }
       ctx.io.result(await plans.update(c, appId, key, fields));
     }),
   );
@@ -155,6 +188,11 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
         if (typeof document.key !== 'string' || document.key === '') throw new CliError('invalid', `${file} names no plan "key".`);
         const { key, ...rest } = document;
         const { c, appId } = await ctx.forApp();
+        if (Array.isArray(rest.limits)) {
+          // A limit with no policy in the file keeps the one the plan has, if the plan exists; a new limit is hard.
+          const had = rest.limits.every((each) => each.policy !== undefined) ? [] : await existingLimits(c, appId, key);
+          rest.limits = withPolicies(key, rest.limits, had, rest.prices ?? []);
+        }
         ctx.io.result(await plans.replace(c, appId, key, rest));
       }),
     );
@@ -273,23 +311,21 @@ export function registerPlanCommands(program: Command, deps: Deps): void {
   const limit = plan.command('limit').description('How much of a metric a plan allows');
   limit
     .command('set <plan> <limit>')
-    .description('Set a limit ("api.calls=10000" or "seats=unlimited"). A limit the plan has keeps its policy; a new one is hard unless --metered')
+    .description('Set a limit ("api.calls=10000" or "seats=unlimited"). A limit the plan has keeps its policy unless --metered or --hard; a new one is hard unless --metered')
     .option('--metered', 'Allow use past the limit and bill each unit above it by the plan\'s usage price on the metric (`bridge plan usage-price set`)')
+    .option('--hard', 'Refuse use at the limit (switches a metered limit back to a hard stop)')
     .action(
-      action(deps, async (ctx, key: string, text: string, opts: { metered?: boolean }) => {
+      action(deps, async (ctx, key: string, text: string, opts: { metered?: boolean; hard?: boolean }) => {
         const given = parseLimit(text);
+        const flag: Limit['policy'] = opts.metered === true ? 'metered' : opts.hard === true ? 'hard' : undefined;
+        if (opts.metered === true && opts.hard === true) throw new CliError('invalid', 'A limit is --metered or --hard, not both.');
+        if (flag !== undefined && given.policy !== undefined && flag !== given.policy) throw new CliError('invalid', `--${flag} and "${given.policy}" in ${text} disagree.`);
+        const asked = { ...given, ...(flag === undefined ? {} : { policy: flag }) };
         const { c, appId } = await ctx.forApp();
         ctx.io.result(
           await change(c, appId, key, (p) => {
-            const kept = (p.limits ?? []).find((each) => each.metric === given.metric);
-            const policy = opts.metered === true ? 'metered' : (kept?.policy ?? 'hard');
-            const charged = (p.prices ?? []).some((price) => (price.usage ?? []).some((each) => each.metric === given.metric));
-            if (policy === 'hard' && given.limit !== null && charged) {
-              throw new CliError('invalid', `${key} charges per unit of ${given.metric}, so its limit is metered, not a hard stop.`, {
-                hint: `Add --metered: \`bridge plan limit set ${key} ${text} --metered\`, or remove the usage price first.`,
-              });
-            }
-            return { limits: [...(p.limits ?? []).filter((each) => each.metric !== given.metric), { ...given, policy }] };
+            const [next] = withPolicies(key, [asked], p.limits ?? [], p.prices ?? []) as [Limit];
+            return { limits: [...(p.limits ?? []).filter((each) => each.metric !== given.metric), next] };
           }),
         );
       }),

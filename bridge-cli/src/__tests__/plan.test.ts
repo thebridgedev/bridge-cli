@@ -59,7 +59,7 @@ describe('plan commands', () => {
       '--usage-price', 'api.calls 0.002 EUR/month included 10000',
       '--trial-days', '14', '--card-required',
       '--feature', 'analytics=Advanced analytics', '--feature', 'export',
-      '--limit', 'api.calls=50000', '--limit', 'seats=unlimited',
+      '--limit', 'api.calls=50000 metered', '--limit', 'seats=unlimited',
     ]);
     expect(done.errors).toEqual([]);
     const request = last('POST');
@@ -73,7 +73,7 @@ describe('plan commands', () => {
         { currency: 'EUR', interval: 'year', amount: 19900 },
       ],
       features: [{ key: 'analytics', name: 'Advanced analytics' }, { key: 'export' }],
-      limits: [{ metric: 'api.calls', limit: 50000 }, { metric: 'seats', limit: null }],
+      limits: [{ metric: 'api.calls', limit: 50000, policy: 'metered' }, { metric: 'seats', limit: null, policy: 'hard' }],
       trial: { days: 14, cardRequired: true },
     });
     expect((await cli.run(['plan', 'list'])).data).toEqual([expect.objectContaining({ key: 'pro' })]);
@@ -127,10 +127,10 @@ describe('plan commands', () => {
     await cli.run(['plan', 'update', 'pro', '--limit', 'exports=5']);
     // A metered limit: changing its number without --metered keeps it metered, and the usage price stays.
     await cli.run(['plan', 'limit', 'set', 'pro', 'api.calls=1000', '--metered']);
-    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 5 }, { metric: 'api.calls', limit: 1000, policy: 'metered' }] });
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 5, policy: 'hard' }, { metric: 'api.calls', limit: 1000, policy: 'metered' }] });
     const done = await cli.run(['plan', 'limit', 'set', 'pro', 'api.calls=5000']);
     expect(done.error).toBeUndefined();
-    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 5 }, { metric: 'api.calls', limit: 5000, policy: 'metered' }] });
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 5, policy: 'hard' }, { metric: 'api.calls', limit: 5000, policy: 'metered' }] });
     expect((await cli.run(['plan', 'get', 'pro'])).data).toMatchObject({ prices: [{ usage }], limits: [{ metric: 'exports' }, { metric: 'api.calls', limit: 5000, policy: 'metered' }] });
     // A new limit is hard; on a metric the plan charges per unit, a hard limit is refused before anything is written.
     await cli.run(['plan', 'limit', 'set', 'pro', 'seats=10']);
@@ -142,6 +142,52 @@ describe('plan commands', () => {
     expect(fake.requests.filter((r) => r.method === 'PATCH')).toHaveLength(patches);
     // Unlimited needs no policy decision, so it is allowed as hard.
     expect((await cli.run(['plan', 'limit', 'set', 'pro', 'api.calls=unlimited'])).error).toBeUndefined();
+  });
+
+  it('limit set --hard switches a metered limit back; --metered and --hard together, or a flag against the text, are refused (TBP-1213)', async () => {
+    await cli.run(['plan', 'create', 'pro', '--name', 'Pro', '--price', '10 EUR/month', '--no-trial']);
+    await cli.run(['plan', 'usage-price', 'set', 'pro', 'exports 0.01 EUR/month']);
+    await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100 metered']);
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 100, policy: 'metered' }] });
+    const writes = fake.requests.filter((r) => r.method === 'PATCH').length;
+    expect((await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100', '--metered', '--hard'])).error).toMatchObject({ code: 'invalid', message: expect.stringMatching(/not both/) });
+    expect((await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100 metered', '--hard'])).error).toMatchObject({ code: 'invalid', message: expect.stringMatching(/disagree/) });
+    // Hard on a metric the plan still charges per unit is refused; once the usage price is gone, --hard switches it.
+    expect((await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100', '--hard'])).error).toMatchObject({ code: 'invalid', hint: expect.stringMatching(/remove the usage price/) });
+    expect(fake.requests.filter((r) => r.method === 'PATCH')).toHaveLength(writes);
+    await cli.run(['plan', 'usage-price', 'remove', 'pro', 'exports']);
+    expect((await cli.run(['plan', 'limit', 'set', 'pro', 'exports=100', '--hard'])).error).toBeUndefined();
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'exports', limit: 100, policy: 'hard' }] });
+  });
+
+  it('create and update --limit: a written policy wins, else the plan\'s limit keeps its own, else hard (TBP-1213)', async () => {
+    const charged = ['--price', '10 EUR/month', '--usage-price', 'api.calls 0.002 EUR/month', '--no-trial'];
+    const refused = await cli.run(['plan', 'create', 'pro', '--name', 'Pro', ...charged, '--limit', 'api.calls=1000']);
+    expect(refused.error).toMatchObject({ code: 'invalid', message: expect.stringMatching(/charges per unit of api\.calls/), hint: expect.stringMatching(/api\.calls=1000 metered/) });
+    expect(last('POST')).toBeUndefined();
+    await cli.run(['plan', 'create', 'pro', '--name', 'Pro', ...charged, '--limit', 'api.calls=1000 metered', '--limit', 'seats=5']);
+    expect(last('POST')?.body).toMatchObject({ limits: [{ metric: 'api.calls', limit: 1000, policy: 'metered' }, { metric: 'seats', limit: 5, policy: 'hard' }] });
+    // update replaces the list, but each limit the plan had keeps its policy; a new one is hard.
+    await cli.run(['plan', 'update', 'pro', '--limit', 'api.calls=2000', '--limit', 'seats=10', '--limit', 'exports=3']);
+    expect(last('PATCH')?.body).toEqual({ limits: [{ metric: 'api.calls', limit: 2000, policy: 'metered' }, { metric: 'seats', limit: 10, policy: 'hard' }, { metric: 'exports', limit: 3, policy: 'hard' }] });
+    expect((await cli.run(['plan', 'get', 'pro'])).data).toMatchObject({ prices: [{ usage: [{ metric: 'api.calls' }] }] });
+    // New prices given with the limits are the ones checked: without the usage price a hard api.calls limit is fine.
+    await cli.run(['plan', 'update', 'pro', '--price', '10 EUR/month', '--limit', 'api.calls=2000 hard']);
+    expect(last('PATCH')?.body).toEqual({ prices: [{ currency: 'EUR', interval: 'month', amount: 1000 }], limits: [{ metric: 'api.calls', limit: 2000, policy: 'hard' }] });
+    expect((await cli.run(['plan', 'update', 'pro', '--limit', 'exports=3 soft'])).error).toMatchObject({ code: 'invalid', message: expect.stringMatching(/"hard" or "metered"/) });
+  });
+
+  it('apply: a limit\'s policy comes from the file, else from the plan\'s limit, else hard (TBP-1213)', async () => {
+    const file = join(cli.dir, 'plan.json');
+    const prices = [{ currency: 'EUR', interval: 'month', amount: 1000, usage: [{ metric: 'api.calls', unitAmount: '0.2' }] }];
+    writeFileSync(file, JSON.stringify({ key: 'team', name: 'Team', prices, limits: [{ metric: 'api.calls', limit: 100, policy: 'metered' }, { metric: 'seats', limit: 5 }] }));
+    expect((await cli.run(['plan', 'apply', file])).errors).toEqual([]);
+    expect(last('PUT')?.body).toMatchObject({ limits: [{ metric: 'api.calls', limit: 100, policy: 'metered' }, { metric: 'seats', limit: 5, policy: 'hard' }] });
+    writeFileSync(file, JSON.stringify({ key: 'team', name: 'Team', prices, limits: [{ metric: 'api.calls', limit: 500 }, { metric: 'seats', limit: 8 }] }));
+    expect((await cli.run(['plan', 'apply', file])).errors).toEqual([]);
+    expect(last('PUT')?.body).toMatchObject({ limits: [{ metric: 'api.calls', limit: 500, policy: 'metered' }, { metric: 'seats', limit: 8, policy: 'hard' }] });
+    writeFileSync(file, JSON.stringify({ key: 'team', name: 'Team', prices, limits: [{ metric: 'api.calls', limit: 500, policy: 'hard' }] }));
+    expect((await cli.run(['plan', 'apply', file])).error).toMatchObject({ code: 'invalid', message: expect.stringMatching(/charges per unit/) });
   });
 
   it('the sub-commands change one entry and write the document back', async () => {

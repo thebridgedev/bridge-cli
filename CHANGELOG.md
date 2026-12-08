@@ -8,7 +8,7 @@
 
 ### Fixed
 
-- **`bridge plan limit set` keeps a limit's policy (TBP-1213).** It sent the limit without saying whether it is a hard stop or metered, so Billing took it as hard and refused it on a plan with a usage price for that metric. A limit the plan has now keeps its policy; a new one is hard unless **`--metered`** is given. On a metric the plan charges per unit, a hard limit is refused before anything is written, with the `--metered` command to run.
+- **Plan limits keep their policy (TBP-1213).** `bridge plan limit set`, `plan create|update --limit` and `plan apply` sent limits without saying whether each is a hard stop or metered, so Billing took them as hard and refused them on a plan with a usage price for that metric. Now a limit the plan has keeps its policy, and a new one is hard unless metered is asked for: **`--metered`** or **`--hard`** on `plan limit set` (`--hard` switches a metered limit back), `"api.calls=10000 metered"` (or `hard`) in `--limit`, and `"policy"` in `plan apply`'s file. A hard limit on a metric the plan charges per unit is refused before anything is written, with the command that makes it metered.
 
 ## [1.0.0-alpha.10] - 2026-12-07
 

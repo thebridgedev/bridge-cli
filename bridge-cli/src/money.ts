@@ -102,12 +102,20 @@ export function parseFeature(text: string): { key: string; name?: string } {
   return rest.length === 0 ? { key } : { key, name: rest.join('=') };
 }
 
-/** "api.calls=10000" or "seats=unlimited". */
-export function parseLimit(text: string): { metric: string; limit: number | null } {
-  const [metric, value] = text.split('=') as [string, string?];
+/**
+ * "api.calls=10000" or "seats=unlimited", optionally followed by its policy: "api.calls=10000 metered" or "... hard".
+ * Without one the policy is left out, for the command to keep the plan's or make it hard.
+ */
+export function parseLimit(text: string): { metric: string; limit: number | null; policy?: 'hard' | 'metered' } {
+  const [main = '', word, ...extra] = text.trim().split(/\s+/);
+  if (extra.length > 0 || (word !== undefined && word !== 'hard' && word !== 'metered')) {
+    throw new CliError('invalid', `A limit is "<metric>=<n>" or "<metric>=unlimited", then optionally "hard" or "metered": ${text}`);
+  }
+  const [metric, value] = main.split('=') as [string, string?];
   if (!metric || value === undefined || value.trim() === '') throw new CliError('invalid', `A limit is "<metric>=<n>" or "<metric>=unlimited": ${text}`);
-  if (value === 'unlimited') return { metric, limit: null };
+  const policy: { policy?: 'hard' | 'metered' } = word === undefined ? {} : { policy: word };
+  if (value === 'unlimited') return { metric, limit: null, ...policy };
   const limit = Number(value);
   if (!Number.isSafeInteger(limit) || limit < 0) throw new CliError('invalid', `A limit is a whole number or "unlimited": ${text}`);
-  return { metric, limit };
+  return { metric, limit, ...policy };
 }
