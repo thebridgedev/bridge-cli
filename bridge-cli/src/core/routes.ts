@@ -157,6 +157,8 @@ export const ROUTES = {
   privilegesCreate: r('POST', 'accounts', '/apps/{appId}/privileges', 'person'),
   privilegesUpdate: r('PATCH', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
   privilegesDelete: r('DELETE', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
+  // What an app key may hold: the built-in privileges, Bridge's own (billing.usage:write, …) and the app's own.
+  appKeyPrivilegesList: r('GET', 'accounts', '/apps/{appId}/key-privileges', 'person'),
   usersList: r('GET', 'accounts', '/apps/{appId}/users', 'person'),
   usersSuspend: r('POST', 'accounts', '/apps/{appId}/users/{userId}/suspend', 'person'),
   usersResume: r('POST', 'accounts', '/apps/{appId}/users/{userId}/resume', 'person'),

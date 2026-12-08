@@ -785,6 +785,16 @@ export function createFakeBridge() {
    * handlers as the app's server's key routes, with the workspace in the path instead of a header.
    */
   function operatorAccounts(method: string, rest: string, headers: Record<string, string>, input: Json, appId: string, personId: string, stale: boolean, url: URL): Response {
+    // What an app key may hold: built-in, Bridge's own and the app's own privileges, as the key form lists them.
+    if (rest === '/key-privileges' && method === 'GET') {
+      const own = (privileges.get(appId) ?? []).map((each) => ({ key: String(each['key']), description: String(each['description'] ?? ''), destructive: false, roles: true }));
+      return json(200, [
+        { key: 'users:read', description: 'The user can read information about other users', destructive: false, roles: true },
+        { key: 'billing.usage:write', description: "Report a workspace's usage and hold units of its strict limits, from the app's own server", destructive: false, roles: false },
+        { key: 'flags.discoveries:write', description: "Report the flag keys the app's code read and got no result for", destructive: false, roles: false },
+        ...own,
+      ]);
+    }
     const inWorkspace = /^\/workspaces\/([^/]+)(\/(?:members|invites)(?:\/.*)?)$/.exec(rest);
     if (inWorkspace) {
       const [, workspace, tail] = inWorkspace as unknown as [string, string, string];
