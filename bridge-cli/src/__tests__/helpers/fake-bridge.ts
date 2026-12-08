@@ -922,7 +922,7 @@ export function createFakeBridge() {
         items.set(key, made);
         return json(200, made);
       }
-      items.delete(key);
+      if (!items.delete(key)) return notFound();
       return json(200, { deleted: key });
     }
     if (rest.startsWith('/taxes')) {
@@ -935,7 +935,7 @@ export function createFakeBridge() {
         items.set(country, made);
         return json(200, made);
       }
-      items.delete(country);
+      if (!items.delete(country)) return notFound();
       return json(200, { deleted: country });
     }
     if (rest === '/settings') {
