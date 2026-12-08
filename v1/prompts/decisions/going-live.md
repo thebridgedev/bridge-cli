@@ -28,7 +28,17 @@ Product questions. Ask, wait, never guess.
 - **Production settings carry the production app's issuer.** Reason: the issuer names the app; a leftover development issuer sends production sign-ins to the wrong app. `bridge doctor` names it.
 - **Add production addresses; remove localhost ones only from the production app.** Reason: removing them from the development app breaks local work.
 - **Add addresses one at a time** (`bridge app address add`). Through the MCP, `update_app` `allowedOrigins` replaces the whole list: read it first.
-- **The server's app key is the production app's own** (`bridge key create --name "production server"`, shown once). Reason: a key acts for one app only, and never belongs in a browser bundle (`PUBLIC_*`, `VITE_*`).
+- **The server's app key is the production app's own, made with a privilege for each job the server does.** Reason: a key acts for one app only, and never belongs in a browser bundle (`PUBLIC_*`, `VITE_*`). A key without the privilege a call needs is refused (counting and limits answer `503`, "could not be checked"), and privileges are set when the key is made: to add one, make a new key, put it in the server's secrets and revoke the old one (`bridge key revoke <id>`). Look at what the development key holds (`bridge key list`) and give the production key the same:
+
+  | The server… | Privilege |
+  |---|---|
+  | counts usage or holds plan limits (`@RequireQuota`, `usage.hold`, `usage.count`) | `billing.usage:write` |
+  | reads flags with the key | `flags.discoveries:write` |
+  | sends the app's emails and messages | `communication.emails:send` |
+  | sends the app's own events to its event log | `events.app:write` |
+  | reads a workspace's plan and usage from a job with no person | `billing:read` |
+
+  For example `bridge key create --name "production server" --privilege billing.usage:write --privilege flags.discoveries:write`. The secret is shown once: write it straight into the production server's secrets, never print it. `bridge key privileges` lists every privilege a key can hold.
 - **Register the production return address in every social provider's console.** Reason: providers refuse returns they do not know.
 
 ## Do it
@@ -39,7 +49,7 @@ Product questions. Ask, wait, never guess.
 | Check a project's settings | `diagnose_integration` | `bridge doctor` |
 | Create a production app | `create_app`, then `use_app` | `bridge app create --name <name>` (it becomes the app commands act on) |
 | Production addresses | `update_app` | `bridge app address add https://app.example.com --use browser-origin`, `bridge app address add https://app.example.com/auth --use email-links` |
-| A key for the production server | — (keys are made by people) | `bridge key create --name "production server"` |
+| A key for the production server | — (keys are made by people) | `bridge key create --name "production server" --privilege <one per job, as above>` |
 | Live Stripe keys | `setup_payments` | `bridge stripe connect --live --publishable-key pk_live_…` |
 | Email sender | `setup_communication` | `bridge setup communication --from-address … --from-name …` |
 | Copy flags | `export_feature_flags`, `import_feature_flags` | `bridge flag export --out flags.json`, `bridge flag import flags.json` |
@@ -50,7 +60,8 @@ Product questions. Ask, wait, never guess.
 1. `get_setup_status` / `bridge setup status` again: show the developer what is left. Nothing in `productionNeeds` should be a surprise to them.
 2. Ask the developer to sign up and sign in themselves on the production address. If it fails, `debug_auth_issue` / `bridge event auth-attempts --user <their email>` names the reason.
 3. `get_stripe_status` / `bridge stripe status`: live keys connected.
-4. The first real sign-in appears on the checklist once someone signs up.
+4. `bridge key list` on the production app: the server's key holds the privilege for each job it does (`billing.usage:write` when it counts usage or holds limits); the server's log has no "needs the privilege" warning after a limited call.
+5. The first real sign-in appears on the checklist once someone signs up.
 
 ## Where this connects
 
