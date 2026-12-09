@@ -84,6 +84,8 @@ export const ROUTES = {
   productionStatus: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/production', 'person'),
   passkeyImpact: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/passkey-impact', 'person'),
   relatedOriginsCheck: r('POST', 'app-registry', '/apps/{appId}/related-origins/check', 'person'),
+  // The app's iPhone and Android apps and the passkey files Bridge writes for them.
+  nativeApps: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/native-apps', 'person'),
   // An app's own traffic limit: Bridge's operators only. The apps a customer's workspace owns, with their limits.
   operatorWorkspaceApps: r('GET', 'app-registry', '/operators/workspaces/{ownerWorkspace}/apps', 'person'),
   trafficLimitSet: r('PUT', 'app-registry', '/apps/{appId}/traffic-limit', 'person'),

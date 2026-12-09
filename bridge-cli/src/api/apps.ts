@@ -27,6 +27,25 @@ export interface YourApp {
   readonly relatedOrigins?: RelatedOrigins | null;
 }
 
+/** One file a domain publishes for the app's native apps: where, as what, and its exact contents. */
+export interface PasskeyFile {
+  readonly url: string;
+  readonly contentType: string;
+  readonly contents: unknown;
+}
+
+/**
+ * What Bridge says to host so the app's iPhone and Android apps may use its passkeys: the passkey domain
+ * (null until the app has a main address), each platform's file (null while no app of it is registered) and the steps.
+ */
+export interface NativeAppsGuide {
+  readonly rpId: string | null;
+  readonly header: string;
+  readonly ios: { readonly appIds: string[]; readonly associatedDomains: string[]; readonly origin: string; readonly file: PasskeyFile } | null;
+  readonly android: { readonly origins: string[]; readonly file: PasskeyFile } | null;
+  readonly steps: string[];
+}
+
 export interface RelatedOrigins {
   readonly origins: string[];
   readonly hosted: boolean;
@@ -132,6 +151,9 @@ export const apps = {
   },
   async checkRelatedOrigins(c: BridgeClient, appId: string): Promise<App> {
     return (await c.person<App>('relatedOriginsCheck', { params: { appId }, body: {} })).body;
+  },
+  async nativeApps(c: BridgeClient, appId: string): Promise<NativeAppsGuide> {
+    return (await c.person<NativeAppsGuide>('nativeApps', { params: { appId } })).body;
   },
   async passkeyImpact(c: BridgeClient, appId: string, main: string): Promise<PasskeyImpact> {
     return (await c.person<PasskeyImpact>('passkeyImpact', { params: { appId }, query: { main } })).body;

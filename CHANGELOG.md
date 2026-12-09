@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`bridge app native-apps` and `bridge app native-apps files [--out <dir>]` (TBP-1247).** Lists the app's registered iPhone and Android apps and the passkey domain, and prints the apple-app-site-association and assetlinks.json files Bridge writes for them (or writes them under `<dir>/.well-known/`), so the apps can use the app's passkeys. With Bridge's SvelteKit plugin the files are served for you; otherwise host them over https with no redirect as application/json.
+
 ## [1.0.0-alpha.12] - 2026-12-08
 
 ### Added

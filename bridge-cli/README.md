@@ -114,6 +114,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `app address list` · `add` · `remove` | Sign-in returns, email links, browser origins, sign-out and checkout returns |
 | `app default-return <url>` | The sign-in return used when a sign-in names none |
 | `app main [origin]` | Show the main address (its domain is where passkeys belong), or move it; a move to another domain shows how many passkeys stop working and needs `--confirm-passkeys` |
+| `app native-apps` | The app's registered iPhone and Android apps and the passkey domain. `app native-apps files [--out <dir>]` prints the apple-app-site-association and assetlinks.json files that let them use the app's passkeys (or writes them under `<dir>/.well-known/`). With Bridge's SvelteKit plugin these are served for you; otherwise host them over https with no redirect as application/json |
 | `app sign-in` | Where users sign in (`--location app\|hosted`) and the paths under Advanced (`--path`, `--return-path`, `--email-links`) |
 | `app mode [development\|production]` | Show the mode and what production keeps on, or switch it (`--yes` confirms; production needs its rules to hold) |
 | `app traffic-limit set <appId> <perMinute>` · `clear <appId>` · `list --workspace <id>` | Bridge's operators only: an app's own traffic limit in requests per minute for the whole app, instead of its plan's (the usage cap `requests.per_minute` on the Bridge plan of the workspace that owns the app, else 2,000). Anyone else is told it is for Bridge's operators |

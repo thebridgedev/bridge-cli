@@ -173,6 +173,8 @@ export function createFakeBridge() {
   const production = new Map<string, Json>();
   /** How many passkeys each app's users made on its main address's domain. */
   const passkeys = new Map<string, number>();
+  type NativeAppsJson = { ios: { teamId: string; bundleId: string }[]; android: { packageName: string; sha256CertFingerprints: string[] }[] };
+  const nativeApps = new Map<string, NativeAppsJson>();
   const domainOf = (origin: string | null): string | null => (origin === null ? null : new URL(origin).hostname.split('.').slice(-2).join('.'));
   const isLocal = (origin: string | null) => origin !== null && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|$)/.test(origin);
   /** The app's "Your app" settings, kept on the record; an app made by `addApp` has none until read, and then production with no main address. */
@@ -524,6 +526,16 @@ export function createFakeBridge() {
     }
     if (service === 'identity-access' && rest === '/sign-in-settings/production') {
       return json(200, { mode: yourAppOf(app)['mode'], passwordRules: { passes: perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['passes'], preset: 'basic', required: 'recommended' }, usersToChooseNewPassword: perApp(production, appId, () => ({ passes: true, users: 0 }) as Json)['users'] });
+    }
+    if (service === 'identity-access' && rest === '/sign-in-settings/native-apps') {
+      // The guide as Bridge writes it (TBP-1247): the passkey domain, each platform's file, the steps.
+      const rpId = domainOf(yourAppOf(app)['main'] as string | null);
+      const registered = nativeApps.get(appId) ?? { ios: [], android: [] };
+      const appIds = registered.ios.map((each) => `${each.teamId}.${each.bundleId}`);
+      const ios = rpId === null || appIds.length === 0 ? null : { appIds, associatedDomains: [`webcredentials:${rpId}`], origin: `https://${rpId}`, file: { url: `https://${rpId}/.well-known/apple-app-site-association`, contentType: 'application/json', contents: { webcredentials: { apps: appIds } } } };
+      const android = rpId === null || registered.android.length === 0 ? null : { origins: [], file: { url: `https://${rpId}/.well-known/assetlinks.json`, contentType: 'application/json', contents: registered.android.map((each) => ({ relation: ['delegate_permission/common.get_login_creds'], target: { namespace: 'android_app', package_name: each.packageName, sha256_cert_fingerprints: each.sha256CertFingerprints } })) } };
+      const steps = rpId === null ? ['Set the main address first.'] : ios === null && android === null ? ['Register the iPhone or Android apps first.'] : [`Serve the files at https://${rpId}/.well-known/.`];
+      return json(200, { rpId, header: 'Bridge-Native-App', ios, android, steps });
     }
     if (service === 'identity-access' && rest === '/sign-in-settings/passkey-impact') {
       const from = domainOf(yourAppOf(app)['main'] as string | null);
@@ -1212,6 +1224,9 @@ export function createFakeBridge() {
       production.set(appId, status);
     },
     /** How many passkeys the app's users made on its main address's domain. */
+    setNativeApps(appId: string, registered: NativeAppsJson) {
+      nativeApps.set(appId, registered);
+    },
     setPasskeys(appId: string, count: number) {
       passkeys.set(appId, count);
     },
