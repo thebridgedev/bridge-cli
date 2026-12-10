@@ -23,36 +23,28 @@ export interface KeyCallOptions extends CallOptions {
  * from the issuer's metadata plus the route's path.
  */
 export class BridgeClient {
+  /**
+   * @param client The CLI's `Bridge-Client` header, `bridge-cli/<version>`: sent with every call that carries a
+   *   credential (the developer's token or an app key), so the command center of the app a command acts on shows the
+   *   CLI's version. Information only; Bridge never decides on it.
+   */
   constructor(
     readonly discovery: Discovery,
     private readonly fetchFn: Fetch,
     readonly sessions: Sessions,
+    private readonly client?: string,
   ) {}
+
+  /** `Bridge-Client`, when the CLI knows its version. */
+  private clientHeader(): Record<string, string> {
+    return this.client === undefined ? {} : { 'bridge-client': this.client };
+  }
 
   url(name: RouteName, params: Readonly<Record<string, string>> = {}, query: Readonly<Record<string, string | undefined>> = {}): string {
     const route = ROUTES[name];
     const url = new URL(this.discovery.bases[route.service] + fillPath(route.path, { issuerApp: this.discovery.appId, ...params }));
     for (const [key, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(key, value);
     return url.toString();
-  }
-
-  /**
-   * Tells Bridge this CLI's version acts on the app, with the developer's token as it stands (never renewed for
-   * this): at most 3 seconds, never an error. The app's command center shows it as a label.
-   */
-  async packageSeen(appId: string, version: string): Promise<void> {
-    try {
-      const token = await this.sessions.accessToken(this.discovery);
-      await this.fetchFn(this.url('packageSeen', { appId }), {
-        method: 'POST',
-        headers: { accept: 'application/json', 'content-type': 'application/json', authorization: `Bearer ${token}` },
-        body: JSON.stringify({ package: 'bridge-cli', version }),
-        redirect: 'manual',
-        signal: AbortSignal.timeout(3_000),
-      });
-    } catch {
-      // Information only: an older Bridge, a slow network or an offline machine changes nothing for the command.
-    }
   }
 
   /** A call with the developer's token. Renewed first when it is about to expire, and once more if Bridge refuses it. */
@@ -63,7 +55,7 @@ export class BridgeClient {
       call<T>(this.fetchFn, {
         method: route.method,
         url: this.url(name, options.params, options.query),
-        headers: { ...options.headers, authorization: `Bearer ${token}` },
+        headers: { ...options.headers, ...this.clientHeader(), authorization: `Bearer ${token}` },
         body: options.body,
       });
     try {
@@ -86,6 +78,7 @@ export class BridgeClient {
       url: this.url(name, options.params, options.query),
       headers: {
         ...options.headers,
+        ...this.clientHeader(),
         'x-api-key': key,
         ...(options.workspace === undefined ? {} : { 'bridge-workspace': options.workspace }),
       },

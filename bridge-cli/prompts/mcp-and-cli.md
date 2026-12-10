@@ -10,7 +10,7 @@ Put `@nebulr-group/bridge-auth-core`'s guard in MCP mode in front of the endpoin
 import { bridgeMcpGuard } from '@nebulr-group/bridge-auth-core/server';
 import { bridgeMcpMiddleware } from '@nebulr-group/bridge-auth-core/server/node';
 
-const guard = bridgeMcpGuard({ issuer: process.env.BRIDGE_ISSUER!, resource: 'https://acme.example/mcp' });
+const guard = bridgeMcpGuard({ issuer: process.env.BRIDGE_ISSUER!, appKey: process.env.BRIDGE_APP_KEY!, resource: 'https://acme.example/mcp' });
 app.use(bridgeMcpMiddleware(guard)); // before app.post('/mcp', …)
 ```
 

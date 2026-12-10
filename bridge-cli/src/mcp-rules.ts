@@ -26,7 +26,7 @@ export const MCP_EXCEPTION_MARKER = 'bridge-mcp-exception';
 
 export const MCP_INSTEAD =
   "Put Bridge's guard in MCP mode in front of the endpoint and its well-known paths: " +
-  "`const guard = bridgeMcpGuard({ issuer: process.env.BRIDGE_ISSUER, resource: 'https://<your app>/mcp' })` from " +
+  "`const guard = bridgeMcpGuard({ issuer: process.env.BRIDGE_ISSUER, appKey: process.env.BRIDGE_APP_KEY, resource: 'https://<your app>/mcp' })` from " +
   "`@nebulr-group/bridge-auth-core/server`, then `app.use(bridgeMcpMiddleware(guard))` (`/server/node`) or " +
   '`guard.protect(handler)` at the edge. `bridge guide mcp-and-cli` has the steps.';
 

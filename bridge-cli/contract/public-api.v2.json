@@ -436,7 +436,6 @@
     {"method": "DELETE", "path": "/v2/identity-access/workspace-keys/{keyId}", "public": false, "callers": ["person"], "privilege": "keys:write", "fields": [], "requires": ["workspace"]},
     {"method": "POST", "path": "/v2/identity-access/workspace/members/{userId}/second-step/reset", "public": false, "callers": ["person"], "privilege": "accounts.members:write", "fields": [], "requires": ["recent-sign-in", "workspace"]},
     {"method": "GET", "path": "/v2/live/apps/{appId}/channels", "public": true, "callers": [], "privilege": null, "fields": [], "requires": []},
-    {"method": "POST", "path": "/v2/app-registry/apps/{appId}/packages-seen", "public": false, "callers": ["person"], "privilege": null, "fields": ["package", "version"], "requires": ["workspace"]},
     {"method": "GET", "path": "/v2/live/apps/{appId}/connection", "public": true, "callers": [], "privilege": null, "fields": [], "requires": []},
     {"method": "GET", "path": "/v2/live/apps/{appId}/history", "public": true, "callers": [], "privilege": null, "fields": [], "requires": []},
     {"method": "GET", "path": "/v2/live/channels", "public": false, "callers": ["person"], "privilege": null, "fields": [], "requires": []},

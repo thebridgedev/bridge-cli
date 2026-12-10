@@ -42,8 +42,6 @@ export const ROUTES = {
   revoke: r('POST', 'identity-access', '/apps/{issuerApp}/revoke', 'none'),
   signOut: r('POST', 'identity-access', '/sign-out', 'person'),
   me: r('GET', 'accounts', '/me', 'person'),
-  // Which Bridge package and version runs: said once per command that acts on an app. Information only.
-  packageSeen: r('POST', 'app-registry', '/apps/{appId}/packages-seen', 'person'),
 
   // The app's hosted sign-in look, its sign-in settings, its event log and its email sender.
   brandingGet: r('GET', 'app-registry', '/apps/{appId}/branding', 'person'),

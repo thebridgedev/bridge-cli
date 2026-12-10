@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **The CLI's version comes with each call (TBP-1257).** Every call with the developer's token or an app key sends `Bridge-Client: bridge-cli/<version>`, and Bridge shows it on the app the command acts on. The separate report (`POST /v2/app-registry/apps/{appId}/packages-seen`, once per command) is gone, with its switch `BRIDGE_NO_PACKAGE_SEEN`: Bridge removed that route. Information only; Bridge never decides on it.
+- **The MCP guide and `bridge check mcp`'s hint pass `appKey` to `bridgeMcpGuard`**, which auth-core now needs: the guard reads the app's revocation list with it (TBP-1257).
+
 ## [1.0.0-alpha.13] - 2026-12-09
 
 ### Added
