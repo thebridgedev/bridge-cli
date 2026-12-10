@@ -1,8 +1,9 @@
 /** `bridge app setup`: points the developer's project at the app on the Bridge the CLI signed in to. */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { withEnvValue } from '../setup/env-file';
+import { svelteKitMajor, withDeclarations } from '../setup/sveltekit-env';
 import { BASE, createFakeBridge, type FakeBridge } from './helpers/fake-bridge';
 import { createCli } from './helpers/run';
 
@@ -82,6 +83,90 @@ describe('app setup', () => {
     }
     (fake.apps.get(appId) as Record<string, unknown>)['trust'] = null;
     expect((await cli.run(['app', 'setup', '--dotenv', join(project, '.env')])).error).toMatchObject({ code: 'misconfigured' });
+  });
+});
+
+describe('app setup on SvelteKit 3: src/env.ts declares the issuer and the app key (TBP-1288)', () => {
+  const kit = (range: string, installed?: string) => {
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ devDependencies: { '@sveltejs/kit': range } }));
+    if (installed !== undefined) {
+      mkdirSync(join(project, 'node_modules', '@sveltejs', 'kit'), { recursive: true });
+      writeFileSync(join(project, 'node_modules', '@sveltejs', 'kit', 'package.json'), JSON.stringify({ version: installed }));
+    }
+  };
+  const setup = (...more: string[]) => cli.run(['app', 'setup', '--dotenv', join(project, '.env'), ...more]);
+
+  it('writes src/env.ts when there is none, and says where the key goes', async () => {
+    kit('^3.0.0');
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    const done = await setup();
+    expect(done.errors).toEqual([]);
+    const file = join(project, 'src', 'env.ts');
+    const text = readFileSync(file, 'utf8');
+    expect(text).toContain("import { defineEnvVars } from '@sveltejs/kit/env';");
+    expect(text).toContain('PUBLIC_BRIDGE_ISSUER: { public: true },');
+    // Optional, so a build without the secret works; bridge-svelte refuses to start without it.
+    expect(text).toContain('BRIDGE_APP_KEY: { schema: (value) => value },');
+    expect(done.data.envDeclarations).toEqual({ file, status: 'created', added: ['PUBLIC_BRIDGE_ISSUER', 'BRIDGE_APP_KEY'] });
+    expect(done.infos.some((line) => line.includes('bridge key create'))).toBe(true);
+    // The key's value is never written anywhere.
+    expect(readFileSync(join(project, '.env'), 'utf8')).not.toContain('BRIDGE_APP_KEY');
+    // A second run keeps the file as it is.
+    const again = await setup();
+    expect(again.data.envDeclarations).toEqual({ file, status: 'kept', added: [] });
+    expect(readFileSync(file, 'utf8')).toBe(text);
+  });
+
+  it('adds only what an existing env.ts lacks, keeping the rest, with the --var name', async () => {
+    kit('^2.0.0', '3.5.2');
+    mkdirSync(join(project, 'src'));
+    const file = join(project, 'src', 'env.ts');
+    const before = "import { defineEnvVars } from '@sveltejs/kit/env';\n\nexport const variables = defineEnvVars({\n\tDATABASE_URL: {},\n\t'BRIDGE_APP_KEY': { schema: (v) => v }\n});\n";
+    writeFileSync(file, before);
+    const done = await setup('--var', 'PUBLIC_ISSUER');
+    expect(done.errors).toEqual([]);
+    expect(readFileSync(file, 'utf8')).toBe(before.replace('defineEnvVars({\n', 'defineEnvVars({\n\tPUBLIC_ISSUER: { public: true },\n'));
+    expect(done.data.envDeclarations).toEqual({ file, status: 'updated', added: ['PUBLIC_ISSUER'] });
+  });
+
+  it('writes src/env.js in a JavaScript project, and leaves a file it cannot read alone', async () => {
+    kit('3.1.0');
+    expect((await setup()).data.envDeclarations.file).toBe(join(project, 'src', 'env.js'));
+    rmSync(join(project, 'src', 'env.js'));
+    const odd = "import { defineEnvVars } from '@sveltejs/kit/env';\nimport { vars } from './vars';\nexport const variables = defineEnvVars(vars);\n";
+    writeFileSync(join(project, 'src', 'env.js'), odd);
+    const done = await setup();
+    expect(done.data.envDeclarations.status).toBe('manual');
+    expect(readFileSync(join(project, 'src', 'env.js'), 'utf8')).toBe(odd);
+    expect(done.infos.some((line) => line.includes('BRIDGE_APP_KEY: { schema: (value) => value }'))).toBe(true);
+  });
+
+  it('does nothing on SvelteKit 2 or outside SvelteKit', async () => {
+    const outside = await setup();
+    expect(outside.data.envDeclarations).toBeUndefined();
+    kit('^2.20.0');
+    const two = await setup();
+    expect(two.errors).toEqual([]);
+    expect(two.data.envDeclarations).toBeUndefined();
+    expect(existsSync(join(project, 'src'))).toBe(false);
+  });
+});
+
+describe('svelteKitMajor and withDeclarations', () => {
+  it('reads the installed SvelteKit first, else the range', async () => {
+    expect(await svelteKitMajor(project)).toBeNull();
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@sveltejs/kit': '~3.2.0' } }));
+    expect(await svelteKitMajor(project)).toBe(3);
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ devDependencies: { '@sveltejs/kit': '>=2.5.0' } }));
+    expect(await svelteKitMajor(project)).toBe(2);
+  });
+
+  it('indents like the file and never adds a name twice', () => {
+    const decl: [string, string][] = [['A', '{ public: true }'], ['B', '{}']];
+    expect(withDeclarations('defineEnvVars({\n    X: {},\n})', decl)).toEqual({ text: 'defineEnvVars({\n    A: { public: true },\n    B: {},\n    X: {},\n})', added: ['A', 'B'] });
+    expect(withDeclarations('defineEnvVars({ "A": {}, B: {} })', decl)).toEqual({ text: 'defineEnvVars({ "A": {}, B: {} })', added: [] });
+    expect(withDeclarations('defineEnvVars({ AB: {} })', decl)?.added).toEqual(['A', 'B']);
+    expect(withDeclarations('export const variables = {}', decl)).toBeNull();
   });
 });
 

@@ -1,9 +1,10 @@
 import type { Command } from 'commander';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { ADDRESS_USES, apps, checkUses, type AddressUse, type AppFields } from '../api/apps.js';
 import { CliError } from '../core/errors.js';
 import { normalizeIssuer, secureUrl } from '../core/urls.js';
 import { setEnvValue } from '../setup/env-file.js';
+import { APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile } from '../setup/sveltekit-env.js';
 import { action, collect, type Deps } from './context.js';
 import { registerNativeAppsCommands } from './native-apps.command.js';
 import { registerTrafficLimitCommands } from './traffic-limit.command.js';
@@ -182,7 +183,7 @@ export function registerAppCommands(program: Command, deps: Deps): void {
 
   app
     .command('setup')
-    .description('Hook up your project to the app: its issuer into your .env file, and your dev address as a browser origin and email-links page')
+    .description('Hook up your project to the app: its issuer into your .env file, on SvelteKit 3 the issuer and BRIDGE_APP_KEY declared in src/env.ts, and your dev address as a browser origin and email-links page')
     .option('--url <url>', 'Your app\'s address while developing', 'http://localhost:5173')
     .option('--auth-path <path>', 'Where your app shows Bridge\'s sign-in pages; email links land there', '/auth')
     // Not --env-file: some Node.js versions read that flag anywhere on the command line as their own.
@@ -222,8 +223,21 @@ export function registerAppCommands(program: Command, deps: Deps): void {
         const file = resolve(opts.dotenv);
         const changed = await setEnvValue(file, opts.var, issuer);
         ctx.io.info(`${changed ? 'Wrote' : 'Kept'} ${opts.var}=${issuer} in ${file}.`);
+        // SvelteKit 3 reads a variable only once src/env.ts declares it; without it the server's app key reads as empty
+        // and every token check is refused. The project is the folder the .env file is in.
+        const declared = await declareSvelteKitEnv(dirname(file), opts.var);
+        if (declared !== null) {
+          if (declared.status === 'manual') {
+            ctx.io.info(`SvelteKit 3 reads only declared variables, and ${declared.file} has no defineEnvVars({ ... }) to add them to. Declare these yourself:\n${newEnvFile(declarationsFor(opts.var))}`);
+          } else if (declared.status === 'kept') {
+            ctx.io.info(`Kept the declarations of ${opts.var} and ${APP_KEY_VAR} in ${declared.file}.`);
+          } else {
+            ctx.io.info(`${declared.status === 'created' ? 'Wrote' : 'Added'} ${declared.added.join(' and ')} to ${declared.file}: SvelteKit 3 reads only declared variables.`);
+          }
+          ctx.io.info(`Your server checks tokens with the app key: make one with \`bridge key create --name <name>\` and keep it in the server's secrets as ${APP_KEY_VAR}.`);
+        }
         for (const each of added) ctx.io.info(`Added ${each.url} as a ${each.use} address of ${found.name}.`);
-        ctx.io.result({ app: { id: found.id, name: found.name }, issuer, envFile: file, variable: opts.var, added });
+        ctx.io.result({ app: { id: found.id, name: found.name }, issuer, envFile: file, variable: opts.var, added, ...(declared === null ? {} : { envDeclarations: declared }) });
       }),
     );
 

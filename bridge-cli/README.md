@@ -71,6 +71,15 @@ bridge app setup
 
 This writes the app's issuer into `.env` as `PUBLIC_BRIDGE_ISSUER` (what `@nebulr-group/bridge-svelte` reads), on the Bridge you signed in to, and adds your development address, `http://localhost:5173`, as a browser origin and `http://localhost:5173/auth` as the page email links land on. `--url`, `--auth-path`, `--dotenv` and `--var` change them. Running it again changes nothing.
 
+On **SvelteKit 3**, which reads an environment variable only once the app declares it, setup also declares the issuer and your server's app key in `src/env.ts` (it makes the file, or adds the two names to its `defineEnvVars({ ... })`):
+
+```ts
+PUBLIC_BRIDGE_ISSUER: { public: true },
+BRIDGE_APP_KEY: { schema: (value) => value }, // read when the app starts, so a build needs no secret
+```
+
+Without that declaration the key reads as empty even when it is set, and `@nebulr-group/bridge-svelte`'s server refuses to start. Setup never writes the key itself: make one with `bridge key create --name <name>` and keep it in your server's secrets as `BRIDGE_APP_KEY`. SvelteKit 2 reads `.env` as it is and needs no declaration.
+
 ## Set up an app
 
 ```bash
@@ -109,7 +118,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | Command | What it does |
 |---|---|
 | `auth login` · `logout` · `whoami` · `workspace` | Sign in and out (`--device` with a short code on a machine without a browser), see who you are, switch workspace |
-| `app setup` | Hook up your project: the app's issuer into `.env`, your dev address as a browser origin and email-links page |
+| `app setup` | Hook up your project: the app's issuer into `.env`, on SvelteKit 3 the issuer and `BRIDGE_APP_KEY` declared in `src/env.ts` (SvelteKit 3 reads only declared variables), your dev address as a browser origin and email-links page |
 | `app list` · `create` · `use` · `get` · `update` · `delete` | Your apps; `update` sets the name, logo, website, privacy policy and terms |
 | `app address list` · `add` · `remove` | Sign-in returns, email links, browser origins, sign-out and checkout returns |
 | `app default-return <url>` | The sign-in return used when a sign-in names none |

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.15] - 2026-12-10
+
+### Changed
+
+- **`bridge app setup` declares the issuer and `BRIDGE_APP_KEY` in `src/env.ts` on SvelteKit 3 (TBP-1288).** SvelteKit 3 reads an environment variable only once the app declares it, so without the declaration the server's app key read as empty and every token check was refused. On a SvelteKit 3 project (the installed `@sveltejs/kit`, else the range in `package.json`), setup writes `src/env.ts` (`src/env.js` without a `tsconfig.json`), or adds the missing names to the file's `defineEnvVars({ ... })`, keeping everything else: the issuer's variable as `{ public: true }` and the key as `{ schema: (value) => value }`, read when the app starts so a build needs no secret. A file without that call is left alone, and setup prints the lines to add. The key's value is never written; setup says to make one with `bridge key create` and keep it in the server's secrets. The result has `envDeclarations: { file, status, added }` on SvelteKit 3. SvelteKit 2 projects are unchanged.
+
 ## [1.0.0-alpha.14] - 2026-12-10
 
 ### Changed
