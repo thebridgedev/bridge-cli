@@ -2,9 +2,9 @@
   "_comment": [
     "The names of the new Bridge MCP server's tools, and nothing else. The 1.0 guides are tested against this list: a guide that names a tool not in it fails src/__tests__/guides-v1.test.ts.",
     "Source: the tool list of the Bridge MCP server for version 2 of Bridge's API (its tools/list answer). Update it when that server adds or removes a tool.",
-    "77 tools."
+    "82 tools."
   ],
-  "source": "Bridge MCP server (version 2 API), 27 Nov 2026",
+  "source": "Bridge MCP server (version 2 API), 27 Nov 2026; key codes, assistants and connections added from integration/stage-bundle, 17 Dec 2026",
   "tools": [
     "add_plan_feature",
     "add_redirect_uri",
@@ -14,6 +14,7 @@
     "connect_stripe",
     "create_app",
     "create_feature_flag",
+    "create_integration_key_code",
     "create_plan",
     "create_privilege",
     "create_role",
@@ -26,9 +27,11 @@
     "delete_role",
     "delete_tenant",
     "diagnose_integration",
+    "disconnect_user_tools",
     "evaluate_feature_flag",
     "export_feature_flags",
     "get_app",
+    "get_assistants_and_cli",
     "get_auth_config",
     "get_branding",
     "get_environment_info",
@@ -55,6 +58,7 @@
     "list_roles",
     "list_short_links",
     "list_tenants",
+    "list_user_connections",
     "list_users",
     "remove_plan_feature",
     "remove_plan_price",
@@ -73,6 +77,7 @@
     "setup_payments",
     "toggle_feature_flag",
     "update_app",
+    "update_assistants_and_cli",
     "update_auth_methods",
     "update_branding",
     "update_feature_flag",
