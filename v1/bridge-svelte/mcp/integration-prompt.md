@@ -10,8 +10,6 @@ For the topics beyond setup: `bridge guide svelte sdk-auth` (sign-in pages), `br
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `meter()` and Bridge's refusal on the server), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In SvelteKit: a piece of UI is `<FeatureFlag key="…">`; a page is a route rule `{ match: '/admin/*', featureFlag: 'admin-area', redirectTo: '/' }`; a nav link is the same `<FeatureFlag>` around the link. The browser shows or hides; your server enforces with `@nebulr-group/bridge-svelte/server` (or the backend plugin) on every call.
 
 ## 1. Install (1.0 is in alpha)
@@ -35,7 +33,6 @@ It writes `PUBLIC_BRIDGE_ISSUER=<the app's issuer>` into `.env`, and adds `http:
 ```bash
 bridge app address add https://app.example.com --use browser-origin
 bridge app address add https://app.example.com/auth --use email-links
-bridge app address list
 ```
 
 With the MCP server instead: `get_environment_info` gives the `issuer`; `update_app` with `allowedOrigins` (it replaces the whole list: pass the existing origins from `get_app` plus the new one) and `uiUrl` (the email-links address, `https://<app>/auth`).
@@ -47,7 +44,7 @@ bridge app address add http://localhost:5173/auth/callback --use sign-in-return
 bridge app default-return http://localhost:5173/auth/callback
 ```
 
-With the MCP server: `update_app` with `defaultCallbackUri` (`http://localhost:5173/auth/callback`), which also registers it as a sign-in return. `bridge app address list` shows it as `defaultReturn`. In production, add and choose the production address the same way.
+With the MCP server: `update_app` with `defaultCallbackUri` (`http://localhost:5173/auth/callback`), which also registers it as a sign-in return. In production, add and choose the production address the same way.
 
 ```env
 # .env
@@ -174,34 +171,14 @@ Reach for these before writing an equivalent; each is imported from `@nebulr-gro
 | `FeatureFlag` | Markup behind a flag | `bridge guide svelte feature-flags` |
 | `LiveStatusBadge` | Whether Live updates are connected, for development builds | — |
 
-## Checklist
+## In short
 
-- [ ] `@nebulr-group/bridge-svelte@alpha` installed; old auth packages and their settings removed
-- [ ] `bridge app address list` shows a `defaultReturn` (`<origin>/auth/callback`), or sign-up cannot finish
-- [ ] `.env` has `PUBLIC_BRIDGE_ISSUER` and nothing else of Bridge's (and `src/env.ts` declares it on SvelteKit 3)
-- [ ] `bridge app address list` shows the dev origin as `browser-origin` and `<origin>/auth` as `email-links`
-- [ ] `src/routes/+layout.ts`: `ssr = false` and `export const load = bridgeBootstrap({ rules })`
-- [ ] `src/routes/+layout.svelte`: styles imported, the app inside `<BridgeBootstrap>`, no ready flag of your own
-- [ ] `src/routes/auth/[...bridge]/+page.svelte` renders `<BridgeAuthRoutes />`
-- [ ] The look follows the app (`bridge guide svelte branding`)
-- [ ] Calls to the app's own API go through `bridgeFetch`
-- [ ] `npx @nebulr-group/bridge-cli@alpha check gates` is clean
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes with no type or import errors.
-2. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-3. `bridge app get` and `bridge app address list` show the issuer and addresses the project uses.
-
-### Browser checks
-
-1. Signed out, a protected page sends you to `/auth/sign-in` in the app; after signing in you land back on that page.
-2. Sign up once at `/auth/sign-up` with a real address and open the email's link: it lands on the app's `/auth` page and signs you in. Do not create test users.
-3. Sign out with `<SignOutButton>`: you land on the sign-in page. `/auth/not-a-page` shows the app's 404.
-4. Bridge's pages render styled and look like the rest of the app.
-
-If a sign-in step fails, `bridge event auth-attempts --user <their email>` (MCP: `debug_auth_issue`) names the reason. When a check was not run, the summary starts with "Heads up: not verified in a browser" and lists them.
+- `@nebulr-group/bridge-svelte@alpha` installed; old auth packages and their settings removed
+- The app has a default sign-in return (`<origin>/auth/callback`), or sign-up cannot finish
+- `.env` has `PUBLIC_BRIDGE_ISSUER` and nothing else of Bridge's (and `src/env.ts` declares it on SvelteKit 3)
+- The dev origin is a `browser-origin` address and `<origin>/auth` the `email-links` address
+- `src/routes/+layout.ts`: `ssr = false` and `export const load = bridgeBootstrap({ rules })`
+- `src/routes/+layout.svelte`: styles imported, the app inside `<BridgeBootstrap>`, no ready flag of your own
+- `src/routes/auth/[...bridge]/+page.svelte` renders `<BridgeAuthRoutes />`
+- The look follows the app (`bridge guide svelte branding`)
+- Calls to the app's own API go through `bridgeFetch`

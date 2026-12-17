@@ -8,8 +8,6 @@ You are gating NestJS endpoints and behaviour with Bridge flags, using `@nebulr-
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule with `featureFlag`).
 
 ## Decide first — which surface?
@@ -134,19 +132,3 @@ A key passes a flag gate when the flag's rule matches the key's privileges; othe
 - **Always `403 FEATURE_OFF`:** work out what the rule gives a caller with `bridge flag eval <key> --context '<the caller's facts as JSON>'`; read the rule with `bridge flag rule show <key>`.
 - **`@Flag` always gives the fallback:** the route has no guard (no credential is read), the fallback's type differs from the flag's, or it is a `@Public()` route and the flag is not public.
 - **A route rule never matches:** write `match` as the route is declared, with the global prefix (`/api/reports/:id`), not as a concrete URL.
-
-## Verify
-
-### Terminal checks
-
-1. `npm run build` passes.
-2. `bridge flag get <key>` shows the rule the developer asked for.
-3. With the flag off (`bridge flag off <key>`), the gated endpoint called with a signed-in person's token answers `403 FEATURE_OFF` (or `402 FEATURE_NOT_IN_PLAN` when a plan feature keeps it off). With it on, it answers `2xx`. Called with no token, it answers `401`.
-4. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. In the frontend, the UI the flag gates shows when the flag is on and hides when it is off, without a reload.
-2. A person the rule does not match does not see it, and calling the endpoint from the frontend is refused.
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run. That line starts "Heads up: not verified in a browser".

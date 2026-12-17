@@ -12,8 +12,6 @@ Two things are not gates: **numbers** are plan limits (below), and **permission 
 
 The server enforces: the endpoint that creates the thing holds a unit of the limit and refuses over it, and checks the flag. The browser shows or hides: the plan page, the notices, `<QuotaGate>` and the upgrade dialog tell people where they stand and offer the upgrade.
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` and fix what it lists.
-
 ## Decide first: plans are the developer's
 
 Plan names, prices, currencies, trials, features and limits are product decisions. Ask the developer and wait; never invent a price or a trial. Then create each plan in one step:
@@ -100,7 +98,7 @@ A page is a route rule `{ match: '/analytics', featureFlag: 'analytics', redirec
 
 ### The server refuses over the limit
 
-The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, made with `bridge key create --name "api server" --privilege billing.usage:write` (without the privilege every limited call is refused with `503`; its secret is shown once: put it in the server's secrets as `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable).
+The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds `billing.usage:write`, which holding and counting need. Never read or print it.
 
 ```ts
 // src/hooks.server.ts
@@ -169,39 +167,11 @@ Do not proxy usage through your own API for the display: the plugin reads it fro
 
 `<BillingPortalButton />` opens Stripe's billing portal and `<PlanPicker />` the plan choice; both show their controls only to people the `bridge-billing-manage` flag lets in. `<CurrentPlan />` and `<SubscriptionStatus />` show the plan; `billing`, `plans` and `usage` are the stores behind them, for showing only.
 
-## Checklist
+## In short
 
-- [ ] Plans, prices, trials, features and limits are the developer's answers (`bridge plan list`)
-- [ ] `bridge stripe status` says connected (test mode while developing)
-- [ ] `src/routes/subscription/[...bridge]/+page.svelte` renders `<BridgeBillingRoutes />`
-- [ ] `<BillingNotice />` in the root layout
-- [ ] Every plan-sold feature is a flag ruled on `bridge:billing.entitlement.<feature>`, gated with `<FeatureFlag>` or a route rule
-- [ ] Every endpoint that creates a limited thing holds a unit and answers 402 with `quotaExceededBody` over the limit
-- [ ] The browser calls those endpoints with `bridgeFetch`
-- [ ] `npx @nebulr-group/bridge-cli@alpha check gates` is clean
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes.
-2. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-3. `bridge plan list` shows the plans with the prices, trials, features and limits the developer chose.
-4. `bridge stripe status` says connected.
-5. `bridge flag get <key>` for each plan-feature flag shows a rule on `bridge:billing.entitlement.<feature>`, never a plan.
-6. With a server endpoint under a limit: call it at the limit with a signed-in person's token and expect `402` with `"code": "QUOTA_EXCEEDED"`; without a token expect `401`.
-
-The app runs with `ssr = false`, so `curl` of a page returns an empty shell: it is no substitute for the browser checks.
-
-### Browser checks
-
-1. `/subscription/plan` shows every plan, with both intervals on one card where a plan has two.
-2. Choosing the free plan lands back in the app.
-3. A paid plan opens Stripe's checkout.
-4. A test payment (card `4242 4242 4242 4242`) returns to `/subscription` with "You're on <plan> now"; a cancelled checkout returns without a change.
-5. A workspace with no plan, on a protected page, lands on the plan page (the paywall).
-6. Over a limit, the action is refused and the upgrade dialog opens.
-
-Stripe's checkout page may refuse an automated browser: then that check goes to the developer too. Never call a browser check done when you did not run it. When any was not run, the summary starts with "Heads up: not verified in a browser" and lists them for the developer, numbered.
+- Plans, prices, trials, features and limits are the developer's answers
+- `src/routes/subscription/[...bridge]/+page.svelte` renders `<BridgeBillingRoutes />`
+- `<BillingNotice />` in the root layout
+- Every plan-sold feature is a flag ruled on `bridge:billing.entitlement.<feature>`, gated with `<FeatureFlag>` or a route rule
+- Every endpoint that creates a limited thing holds a unit and answers 402 with `quotaExceededBody` over the limit
+- The browser calls those endpoints with `bridgeFetch`

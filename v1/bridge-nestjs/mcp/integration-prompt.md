@@ -8,8 +8,6 @@ You are adding The Bridge to a NestJS API with `@nebulr-group/bridge-nestjs` 1.0
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule with `featureFlag`).
 
 ## Which line you are on
@@ -47,11 +45,11 @@ The plugin brings `@nebulr-group/bridge-auth-core` with it; the app does not dep
 ```bash
 # .env (server only; never in a browser bundle)
 BRIDGE_ISSUER=https://<bridge>/identity-access/apps/<app id>
-BRIDGE_APP_KEY=…            # bridge key create --name "api server" --privilege billing.usage:write
+BRIDGE_APP_KEY=…            # written by the one-time-code command below; never read or print it
 BRIDGE_WEBHOOK_SECRETS=…    # the signing secret from the dashboard's Webhooks page; "new,old" during a rotation
 ```
 
-`BRIDGE_APP_KEY` is an app key. Make one with `bridge key create --name "<what it is for>" --privilege billing.usage:write` (the secret is shown once; put it in the server's secrets). Counting usage and holding plan limits need `billing.usage:write`. Skip the key if the app neither counts, limits nor calls the management API.
+`BRIDGE_APP_KEY` is an app key. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds what the integration needs, `billing.usage:write` for counting usage and holding plan limits included. Skip the key if the app neither counts, limits nor calls the management API.
 
 ## Register the module
 
@@ -116,18 +114,3 @@ The guard reads `Authorization: Bearer <access token>` (a person) or `x-api-key`
 - Shared guides: `fit-together` (how roles, plans, limits and flags fit) before setting up any of them; `mechanisms` for how limits and upgrades work.
 
 Checkout, the plan picker and the Stripe redirect live in the frontend plugin and in Bridge. Do not add payments code to the backend.
-
-## Verify
-
-### Terminal checks
-
-1. `npm run build` passes.
-2. Start the app. `curl -i http://localhost:3000/health` answers `200`.
-3. `curl -i http://localhost:3000/me` with no token answers `401` with a `WWW-Authenticate` header.
-4. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. Sign in in the frontend, then call `/me` from it (through `bridgeFetch`): the answer is the Actor, with a `workspaceId`.
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run. That line starts "Heads up: not verified in a browser".

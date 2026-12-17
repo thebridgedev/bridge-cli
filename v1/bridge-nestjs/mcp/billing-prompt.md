@@ -8,8 +8,6 @@ You are making a NestJS API respect what each workspace's plan allows, with `@ne
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule with `featureFlag`).
 
 ## What billing means on the backend
@@ -26,7 +24,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 
 ## Prerequisites
 
-1. The module is registered (integration guide) with `BRIDGE_APP_KEY` set: holding and counting a limit needs the app key, with the privilege `billing.usage:write` (`bridge key create --name "api server" --privilege billing.usage:write`).
+1. The module is registered (integration guide) with `BRIDGE_APP_KEY` set: holding and counting a limit needs the app key. Save it with a one-time code (`bridge key code`, MCP `create_integration_key_code`, then run the command it returns); that key holds `billing.usage:write`.
 2. The routes run behind the guard: a limit belongs to the caller's workspace, from the verified token. A `@Public()` route has no workspace and is refused `401`.
 
 ## Configure plans and limits
@@ -173,34 +171,12 @@ To keep a copy current, receive the `subscription.created`, `subscription.plan_c
 
 Only when the developer explicitly asks for no flag: `@RequireEntitlement('analytics')` on a handler or controller (or `BridgeQuotaService.assertEntitlement(req, key)`) refuses with `403 ENTITLEMENT_REQUIRED`. It asks the flag `bridge:billing.entitlement.analytics`, so it still never reads the plan itself.
 
-## Checklist
+## Rules
 
-- [ ] Every handler that creates a limited thing has `@RequireQuota` (with `current` for a gauge); every delete has `@SyncQuota`.
-- [ ] Every other path that creates it (MCP tool, job, worker) holds it with `usage.hold` on `BRIDGE_SERVER`; nothing saves first and counts after.
-- [ ] Every handler a workspace needs a plan for (each one with `@RequireQuota`) is gated on `bridge-app-active`, alone or in `{ all: [...] }` with its own flag.
-- [ ] Every plan feature is a flag on the plan feature, with `@RequireFlag`.
-- [ ] No handler reads the plan to decide what someone may do.
-- [ ] No checkout, plan picker or Stripe code on the backend.
-- [ ] `BRIDGE_APP_KEY` is set, server side only, and the key holds `billing.usage:write` (`bridge key list`).
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. `npm run build` passes.
-2. `bridge plan list`: the plans, prices, trials, features and limits are what the developer asked for.
-3. `bridge stripe status`: payments are connected (in test mode while developing).
-4. `bridge flag get <key>` for each plan-feature flag: the rule names `bridge:billing.entitlement.<feature>`.
-5. Put a test workspace on the plan first (`bridge tenant set-plan --id <workspace> --plan <key>`, `set_tenant_plan` over MCP, or the dashboard), wait a few seconds and sign in again: a plan change ends the workspace's sessions, and a token from before it is refused `401` (`revoked`). The token is a person's: sign the test person in to the app in a browser and copy the `Authorization: Bearer …` header of a request the frontend sends to this API (the browser's network tab, or your browser tool). With no browser at all, skip this check and say so: browser check 3 covers it. Then call the limited handler at the limit with that person's token (`curl -i -X POST -H "Authorization: Bearer <token>" http://localhost:3000/tickets`, once more than the plan allows): every call under the limit answers `2xx`, the next answers `402` with `"code": "QUOTA_EXCEEDED"`, `metric`, `used`, `limit` and `fix`. The same call with no token answers `401`; with the token of a person whose workspace has no plan, `402` with `"code": "FEATURE_NOT_IN_PLAN"`.
-6. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. The frontend's plan page shows each plan, with its prices.
-2. Choosing a paid plan opens Stripe Checkout; a test payment returns to the app on the new plan, and a cancelled one returns unchanged.
-3. Creating one more than the plan allows opens the upgrade dialog from the `402`.
-4. After upgrading, the same action succeeds.
-
-When a browser check was not run, the summary starts with "Heads up: not verified in a browser" and lists which, instead of the success message.
+- Every handler that creates a limited thing has `@RequireQuota` (with `current` for a gauge); every delete has `@SyncQuota`.
+- Every other path that creates it (MCP tool, job, worker) holds it with `usage.hold` on `BRIDGE_SERVER`; nothing saves first and counts after.
+- Every handler a workspace needs a plan for (each one with `@RequireQuota`) is gated on `bridge-app-active`, alone or in `{ all: [...] }` with its own flag.
+- Every plan feature is a flag on the plan feature, with `@RequireFlag`.
+- No handler reads the plan to decide what someone may do.
+- No checkout, plan picker or Stripe code on the backend.
+- `BRIDGE_APP_KEY` is set server side only, saved with a one-time code, never read or printed.

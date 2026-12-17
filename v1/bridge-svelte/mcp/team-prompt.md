@@ -6,8 +6,6 @@ You are adding **team management** to a SvelteKit app with `@nebulr-group/bridge
 
 **Every gate in app code is a flag.** Who may manage the team is the standard flag `bridge-team-manage` (default rule: `bridge:privileges contains users:write`); who may see the team page is a flag too. App code never reads a role or a privilege list to decide what someone may see or do; `$workspace.role` is for showing only. Bridge checks every team change again on its side, so a person without the right is refused even if they reach the action another way, and the panel shows Bridge's reason.
 
-Run `npx @nebulr-group/bridge-cli@alpha check gates` before calling the work done.
-
 ## Decide first: roles are the developer's
 
 Which roles exist and what each may do are product decisions: ask the developer, then:
@@ -76,29 +74,11 @@ const members = await getBridge().team.members.list({ search: 'ann' });
 await getBridge().team.invites.create({ email: 'ann@example.com', role: 'MEMBER' });
 ```
 
-`$workspaces` lists the person's workspaces, `$me` their profile; switching workspace is `/auth/workspaces`. From a terminal: `bridge member list`, `bridge invite send <email> --role <role>`, `bridge invite list`.
+`$workspaces` lists the person's workspaces, `$me` their profile; switching workspace is `/auth/workspaces`. From a terminal: `bridge member list`, `bridge invite send <email> --role <role>`, `bridge invite list` (MCP: `list_users`, `invite_user`).
 
-## Checklist
+## In short
 
-- [ ] Roles and privileges are the developer's answers (`bridge role list`)
-- [ ] A page renders `<TeamPanel />` (or its parts)
-- [ ] The page and its link follow a flag, never a role check
-- [ ] The app has an email-links address, so invites reach `/auth/invite`
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes; `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-2. `bridge role list` shows the roles the developer chose; `bridge flag get bridge-team-manage` shows its rule.
-3. `bridge app address list` shows an `email-links` address.
-
-### Browser checks
-
-1. As an owner, the team page lists the members; inviting an address sends an email whose link lands on `/auth/invite` and joins the workspace with that role.
-2. As a member without `users:write`, the Team link is hidden and the panel offers no invite or role change.
-3. Removing a member shows what that removes, and they lose access within seconds.
-
-When a check was not run, the summary starts with "Heads up: not verified in a browser" and lists it for the developer.
+- Roles and privileges are the developer's answers
+- A page renders `<TeamPanel />` (or its parts)
+- The page and its link follow a flag, never a role check
+- The app has an email-links address, so invites reach `/auth/invite`
