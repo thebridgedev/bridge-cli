@@ -77,7 +77,7 @@ With the app key, for work no person started (a provisioning job): `bridge.manag
 
 ## Webhooks
 
-Bridge sends the app's server a signed POST for workspace, member and billing changes. **The developer sets this up in the Bridge dashboard** (the app's Webhooks page): the receiver's address (public `https`) and its signing secret. The secret never passes through you: the developer puts it in the server's environment as `BRIDGE_WEBHOOK_SECRETS` themselves (in `.env` while developing, in the hosting in production). During a rotation it is `new,old`.
+Bridge sends the app's server a signed POST for workspace, member and billing changes. **The developer sets this up in the Bridge dashboard** (the app's Webhooks page): the receiver's address (public `https`) and its signing secret. This is the one step with neither an MCP tool nor a CLI command: there is none for webhooks, and the secret is the developer's. The secret never passes through you: the developer puts it in the server's environment as `BRIDGE_WEBHOOK_SECRETS` themselves (in `.env` while developing, in the hosting in production). During a rotation it is `new,old`.
 
 The receiver checks the signature over the body exactly as it arrived, so it takes the raw body and is registered **before** any global `express.json()`:
 

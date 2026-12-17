@@ -140,7 +140,7 @@ The workspace a request acts in is `actor.workspaceId`. It comes from the verifi
 
 The middleware reads `Authorization: Bearer <access token>` (a person) or `x-api-key` (a key). A frontend on a Bridge 1.0 plugin calls the API with `bridgeFetch`, which adds the token and opens the upgrade dialog on a plan refusal; list the API's origin in the frontend's `tokenOrigins` when it runs on another origin. Allow the frontend's origin in the API's own CORS settings (the `cors` package, for example), with `app.use(cors(...))` **before** `app.use(bridge)`: a browser's preflight (`OPTIONS`) carries no credential and must be answered before the check. CORS is Express's setting, not Bridge's.
 
-Sign-in itself happens in the frontend (`bridge guide svelte`, `bridge guide angular`). The API never shows a sign-in page and never handles a password.
+Sign-in itself happens in the frontend (`bridge guide svelte`, `bridge guide angular`, `bridge guide nextjs`, `bridge guide react`). The API never shows a sign-in page and never handles a password.
 
 **In the same process as an Angular SSR server** (API routes in Angular's `server.ts`, after `bridgeSession`): make the server with `createBridgeServer({ revocationUpdates: 'polling' })`. Angular's server rendering replaces the global `Event`, so live revocation notices cannot open there; polling refuses an ended session within about 10 seconds.
 

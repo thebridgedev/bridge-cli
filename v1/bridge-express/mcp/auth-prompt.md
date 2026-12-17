@@ -137,4 +137,4 @@ Keys for other callers are made by the developer, in the Bridge dashboard or wit
 
 ## Sign-in itself happens in the frontend
 
-The backend never shows a sign-in page and never handles a password. People sign in in the frontend (`bridge guide svelte`, `bridge guide angular`), which sends their access token to this API. Which sign-in methods exist is app configuration and the developer's choice: over MCP `update_auth_methods`, from a terminal `bridge auth methods enable <method>`.
+The backend never shows a sign-in page and never handles a password. People sign in in the frontend (`bridge guide svelte`, `bridge guide angular`, `bridge guide nextjs`, `bridge guide react`), which sends their access token to this API. Which sign-in methods exist is app configuration and the developer's choice: over MCP `update_auth_methods`, from a terminal `bridge auth methods enable <method>`.

@@ -18,11 +18,11 @@ Plan names, prices, currencies, trials, features and limits are product decision
 
 | | MCP | CLI 1.0 |
 |---|---|---|
-| A plan with prices, trial, features and limits | `apply_plan` | `bridge plan create <key> --name <name> --price "19 EUR/month" --price "190 EUR/year" --trial-days 14 --feature analytics --limit tickets=100` (or `--no-trial`) |
+| A plan with prices, trial, features and limits | `apply_plan` | `bridge plan create <key> --name <name> --price "19 EUR/month" --price "190 EUR/year" --trial --trial-days 14 --feature analytics --limit tickets=100` (or `--no-trial`) |
 | Read them | `list_plans`, `get_plan` | `bridge plan list`, `bridge plan get <key>` |
 | Change one part | `set_plan_price`, `add_plan_feature`, `set_plan_quota` | `bridge plan price set <plan> "<amount> <CURRENCY>/<interval>"`, `bridge plan feature add <plan> <feature>`, `bridge plan limit set <plan> tickets=100` |
 | What the app counts | `list_plan_quotas` | `bridge metric list`, `bridge metric set <key> --kind counter` (or `gauge`) `--name "<name>"` |
-| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `--usage-price "api.calls 0.002 EUR/month included 10000"` on `bridge plan create` |
+| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `--usage-price "api.calls 0.002 EUR/month included 10000"` on `bridge plan create`; on an existing plan `bridge plan usage-price set <plan> "api.calls 0.002 EUR/month included 10000"` |
 
 A free plan is a plan with a `0` price. A limit is hard (refused over it); a usage price is metered (the overage is billed, never refused). `seats` is built in: Bridge counts the workspace's members and refuses an invite over the plan's `seats` limit itself.
 
@@ -52,6 +52,7 @@ export const routes: Routes = [
 | `/subscription/plan` | Picking a plan to start: the paywall page. Once a plan is active, the person goes back where they were |
 | `/subscription/error` | Where a failed checkout lands |
 | `/subscription/success` | Older checkout returns; goes on to `/subscription` |
+| `/subscription/invoices/<id>` | One invoice, printable, opened from the invoices list on the subscription page |
 
 - The pages load on first visit, in a chunk of their own. Their options go in the route's `data`: `back` (`'/dashboard'`, or `false` for no Back link), `appName`, `checkoutNotice`, `invoices`, `billingDetails`, `addCard`, `addons`, `usage`, `usageLabels` (`{ qr_codes: 'QR codes' }`), `nextInvoice`, each `true` by default.
 - Move the pages with `{ path: 'billing', children: BridgeBillingRoutes }` and `provideBridge({ billing: { base: '/billing' } })` to match.

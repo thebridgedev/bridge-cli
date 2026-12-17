@@ -153,7 +153,7 @@ Write plain CSS in the global stylesheet, outside any `@layer`, against Bridge's
 .bridge-btn-primary:active { transform: translate(2px, 2px); }
 ```
 
-Tailwind classes passed in a Bridge component's `class` input lose wherever Bridge sets the same property (Tailwind's layers come before `bridge`): use plain CSS there. Never copy Bridge's components into the app, edit their internals, or reach into them with `::ng-deep` or `ViewEncapsulation.None`. For a different page layout, take over one page with the app's own route before the `auth` route (`bridge guide angular sdk-auth`). If the app needs something every app would want and no token has it, tell the developer it is missing rather than overriding Bridge's internals.
+Tailwind classes passed in a Bridge component's `class` input lose wherever Bridge sets the same property (Tailwind's layers come before `bridge`): use plain CSS there. Never copy Bridge's components into the app, edit their internals, or reach into them with `::ng-deep` or `ViewEncapsulation.None`. For a different page layout, take over one page with the app's own route before the `auth` route (`bridge guide angular sdk-auth`, MCP `get_integration_guide topic=auth framework=angular`). If the app needs something every app would want and no token has it, tell the developer it is missing rather than overriding Bridge's internals.
 
 ## Common mistakes
 

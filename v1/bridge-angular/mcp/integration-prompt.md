@@ -2,7 +2,7 @@
 
 You are adding The Bridge to an Angular app with `@nebulr-group/bridge-angular` 1.0. The whole integration is one setting, the issuer, and edits to three files. Sign-in happens inside the app: the sign-in, sign-up and password pages render in the app's own layout, and the package serves every one of them from one route. An app that renders pages on the server (Angular SSR, `ng new --ssr`) adds the server sign-in session in `server.ts` (step 5).
 
-For the topics beyond setup: `bridge guide angular sdk-auth` (sign-in pages), `bridge guide angular feature-flags`, `bridge guide angular billing`, `bridge guide angular team`, `bridge guide angular branding` (the look). With the MCP server: `get_integration_guide` with the same topic and `framework=angular`.
+For the topics beyond setup: `bridge guide angular sdk-auth` (sign-in pages), `bridge guide angular feature-flags`, `bridge guide angular billing`, `bridge guide angular team`, `bridge guide angular branding` (the look). With the MCP server: `get_integration_guide` with the same topic and `framework=angular` (`auth` for sign-in).
 
 ## The one rule for app code
 
