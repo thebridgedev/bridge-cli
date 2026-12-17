@@ -1,6 +1,6 @@
 # Bridge for any JavaScript app — auth-core 1.0 (browser client)
 
-You are adding **The Bridge** to a JavaScript app that has no 1.0 framework plugin of its own (React, Vue, Angular, Next.js, plain TypeScript, anything that runs in a browser). Use `@nebulr-group/bridge-auth-core`, the client every 1.0 plugin builds on. For SvelteKit use `@nebulr-group/bridge-svelte@alpha` instead (`bridge guide svelte`), for a NestJS backend `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`). For your own server's token checks, read the server guide: `bridge guide javascript server`, or `get_integration_guide topic=server framework=javascript`.
+You are adding **The Bridge** to a JavaScript app that has no 1.0 framework plugin of its own (Vue, plain TypeScript, anything else that runs in a browser). Use `@nebulr-group/bridge-auth-core`, the client every 1.0 plugin builds on. For SvelteKit use `@nebulr-group/bridge-svelte@alpha` instead (`bridge guide svelte`), for a NestJS backend `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`), and for Next.js, React, Angular or Express their own 1.0 plugins (`bridge guide nextjs`, `bridge guide react`, `bridge guide angular`, `bridge guide express`). For your own server's token checks, read the server guide: `bridge guide javascript server`, or `get_integration_guide topic=server framework=javascript`.
 
 Before setting up flags, roles, plans or limits, read how they fit together: `bridge guide fit-together` (MCP: `get_integration_guide topic=fit-together`).
 

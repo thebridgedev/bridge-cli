@@ -4,7 +4,7 @@ One page for the rules every Bridge guide builds on. Read it before you write co
 
 Who gets which feature, and how plans, roles, limits and flags divide the work, is on its own page: `bridge guide fit-together` (MCP: resource `bridge://guides/fit-together`).
 
-The examples use the 1.0 plugins: the SvelteKit frontend (`@nebulr-group/bridge-svelte@alpha`) and the NestJS backend (`@nebulr-group/bridge-nestjs@alpha`). Any other JavaScript app uses `@nebulr-group/bridge-auth-core@alpha` directly: `createBridge({ issuer })` in the browser, `createBridgeServer({ issuer, appKey })` on a server. React, Next.js, Angular and Express have no 1.0 plugin yet.
+The examples use the 1.0 plugins: the SvelteKit frontend (`@nebulr-group/bridge-svelte@alpha`) and the NestJS backend (`@nebulr-group/bridge-nestjs@alpha`). Any other JavaScript app uses `@nebulr-group/bridge-auth-core@alpha` directly: `createBridge({ issuer })` in the browser, `createBridgeServer({ issuer, appKey })` on a server. Next.js, React, Angular and Express have 1.0 plugins of their own (`@nebulr-group/bridge-nextjs` (Next.js), `@nebulr-group/bridge-react` (React), `@nebulr-group/bridge-angular` (Angular) and `@nebulr-group/bridge-express` (Express)): `bridge guide nextjs`, `bridge guide react`, `bridge guide angular`, `bridge guide express` say which file there.
 
 ## The whole integration
 

@@ -1,6 +1,6 @@
 # Bridge on your own server — auth-core 1.0 (`/server`)
 
-You are protecting a JavaScript server (Node, Bun, Deno, an edge function; Express, Hono, Fastify, Next.js route handlers, plain `fetch` handlers) with **The Bridge**. Use `@nebulr-group/bridge-auth-core/server`. For a NestJS app use `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs`), which wraps the same checks in guards and decorators.
+You are protecting a JavaScript server (Node, Bun, Deno, an edge function; Hono, Fastify, plain `fetch` handlers) with **The Bridge**. Use `@nebulr-group/bridge-auth-core/server`. For a NestJS app use `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs`), which wraps the same checks in guards and decorators; for Express `@nebulr-group/bridge-express@alpha` (`bridge guide express`), and for Next.js route handlers `@nebulr-group/bridge-nextjs@alpha` (`bridge guide nextjs`).
 
 **The server enforces; the browser shows or hides.** Whatever the browser gates with a flag or a plan limit, the endpoint behind it checks again here, so a direct call with curl gets the same answer as the page.
 

@@ -149,7 +149,7 @@ PLACEHOLDER: project-name
 PLACEHOLDER: framework
   In the Control Center next-steps lines, replace `[framework]` with the
   framework slug used by `bridge guide` for a 1.0 plugin (`svelte`, `nestjs`,
-  or `javascript` for auth-core). Use the frontend framework when both frontend
+  `nextjs`, `react`, `angular`, `express`, or `javascript` for auth-core). Use the frontend framework when both frontend
   and backend were integrated. Leave `bridge guide flags` unchanged.
 
 PLACEHOLDER: token-description

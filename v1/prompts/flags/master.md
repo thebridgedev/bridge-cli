@@ -8,7 +8,7 @@ Flags are the standard way to control a route, an API endpoint, a feature or a p
 
 This master prompt orchestrates discovery and confirmation. The install commands and runnable code live in the per-framework guides on each 1.0 plugin's line; this master plans, they wire.
 
-> **This is the 1.0 line.** Install the plugins from the `alpha` tag: `@nebulr-group/bridge-svelte@alpha`, `@nebulr-group/bridge-nestjs@alpha`, `@nebulr-group/bridge-auth-core@alpha`. Each needs one setting, the app's issuer. React, Next.js, Angular and Express have no 1.0 plugin yet: tell the developer, and use auth-core for a JavaScript app.
+> **This is the 1.0 line.** Install the plugins from the `alpha` tag: `@nebulr-group/bridge-svelte@alpha`, `@nebulr-group/bridge-nestjs@alpha`, `@nebulr-group/bridge-auth-core@alpha`. Next.js, React, Angular and Express have their own: `@nebulr-group/bridge-nextjs@alpha`, `@nebulr-group/bridge-react@alpha`, `@nebulr-group/bridge-angular@alpha`, `@nebulr-group/bridge-express@alpha`. Each needs one setting, the app's issuer.
 
 ## How flags work in 1.0 (1-minute version)
 
@@ -72,7 +72,7 @@ Track as you work:
 Scan the current directory and its immediate subdirectories for `package.json` files. For each one:
 
 1. **Package manager** from the lock file (`bun.lock`/`bun.lockb` → `bun`, `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, else `npm`).
-2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS (backend); `next`, `react`, `@angular/core`, `express` → no 1.0 plugin yet (say so; offer auth-core); any other JavaScript app → auth-core.
+2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS (backend); `next` → Next.js (check it before `react`); `react` → React; `@angular/core` → Angular; `express` → Express (backend); any other JavaScript app → auth-core.
 3. **Bridge 1.0 already installed?** A SvelteKit app that calls `bridgeBootstrap()` and renders `<BridgeBootstrap>` already has flags running: there is nothing to install or start. A NestJS app with `BridgeModule.forRoot(...)` has the flag decorators. A `@nebulr-group/bridge-*` below `1.0.0` is the 0.x line, which does not work with the new Bridge: the 1.0 plugin replaces it.
 4. **Existing flag system?** `launchdarkly-*`, `@unleash/*`, `posthog-js`, `growthbook-*`: warn the user that Bridge flags run beside it unless they migrate.
 5. **Record** for each project: path, type (frontend/backend), framework, package manager, existing flag system.
@@ -103,10 +103,10 @@ bridge flag list
 ## Step 4 — Fetch the per-framework guide and follow it
 
 ```bash
-bridge guide flags --framework <svelte|nestjs|javascript>
+bridge guide flags --framework <svelte|nestjs|nextjs|react|angular|express|javascript>
 ```
 
-(`bridge guide <framework> feature-flags` is the same guide.) For React, Next.js, Angular or Express the command says there is no 1.0 plugin yet; do not improvise one against their 0.x plugins.
+(`bridge guide <framework> feature-flags` is the same guide.) Never build on a framework's 0.x plugin.
 
 Each per-framework guide covers: the install (nothing more when the plugin is already there for sign-in), where flags start, the helpers above with runnable code, public flags for visitors, values other than on and off, and troubleshooting.
 

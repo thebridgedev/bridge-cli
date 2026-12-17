@@ -6,7 +6,7 @@ You are integrating **Bridge billing** into a user's application, on the new Bri
 
 This prompt is framework-agnostic. It orchestrates discovery and the pricing model; the install commands and code live in the per-framework guides fetched in Step 4.
 
-> **This is the 1.0 line.** The subscription pages come from `@nebulr-group/bridge-svelte@alpha`; limits are enforced on the server with `@nebulr-group/bridge-nestjs@alpha` or `@nebulr-group/bridge-auth-core@alpha` (`/server`). Each needs one setting, the app's issuer, and a server that counts usage also needs an app key (`BRIDGE_APP_KEY`). React, Next.js, Angular and Express have no 1.0 plugin yet: tell the developer.
+> **This is the 1.0 line.** The subscription pages come from `@nebulr-group/bridge-svelte@alpha`; limits are enforced on the server with `@nebulr-group/bridge-nestjs@alpha` or `@nebulr-group/bridge-auth-core@alpha` (`/server`). Each needs one setting, the app's issuer, and a server that counts usage also needs an app key (`BRIDGE_APP_KEY`). Next.js, React, Angular and Express have 1.0 plugins too (`@nebulr-group/bridge-nextjs` (Next.js), `@nebulr-group/bridge-react` (React), `@nebulr-group/bridge-angular` (Angular) and `@nebulr-group/bridge-express` (Express)), each with its own billing guide.
 
 > **Related master prompts:** billing belongs to a workspace, so it needs sign-in. If the app has no Bridge sign-in yet, run `bridge guide` first, then come back here.
 
@@ -38,7 +38,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 Scan the current directory and its immediate subdirectories for `package.json` files. For each one:
 
 1. **Package manager** from the lock file (`bun.lock` → `bun`, `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, else `npm`).
-2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS; `next`, `react`, `@angular/core`, `express` → no 1.0 plugin yet (say so); any other JavaScript server → auth-core (`bridge guide javascript server`).
+2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS; `next` → Next.js (check it before `react`); `react` → React; `@angular/core` → Angular; `express` → Express (backend); any other JavaScript server → auth-core (`bridge guide javascript server`).
 3. **Bridge sign-in installed?** `@nebulr-group/bridge-svelte` at `1.0.0-alpha.*` or later, with `bridgeBootstrap()` in `src/routes/+layout.ts`. If not, stop and run `bridge guide` first. A version below `1.0.0` is the 0.x line, which does not work with the new Bridge.
 4. **Billing already wired?** The subscription pages are served (`src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`) and `bridge plan list` returns at least one plan. If billing looks complete, go to **Step 1b**.
 5. **Existing billing system?** `stripe`, `@stripe/*`, `paddle-*`, `lemon-squeezy`, `chargebee`: name any found.
@@ -164,9 +164,8 @@ The browser shows the numbers and the upgrade dialog from the same limit, and ne
 |-----------|---------|
 | SvelteKit (the pages, the paywall, the notices) | `bridge guide billing --framework svelte` |
 | NestJS (limits and plan features on the server) | `bridge guide billing --framework nestjs` |
+| Next.js, React, Angular, Express | `bridge guide billing --framework nextjs` (or `react`, `angular`, `express`) |
 | Any other JavaScript app | `bridge guide javascript`, `bridge guide javascript server` |
-
-For React, Next.js, Angular or Express the command says there is no 1.0 plugin yet; tell the user, don't improvise.
 
 Wire the frontend first, then the backend. **When the per-framework guide is done, return here and continue with Step 4b.**
 

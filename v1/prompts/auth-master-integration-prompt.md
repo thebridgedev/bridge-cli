@@ -6,9 +6,9 @@ You are integrating **The Bridge** (sign-in, workspaces and teams, roles, plans,
 
 This prompt is framework-agnostic. It orchestrates discovery and confirmation; the install commands, file shapes and code live in the per-framework guides fetched in Step 4.
 
-> **This is the 1.0 line.** The new Bridge works with the 1.0 plugins only, published on the `alpha` tag while 1.0 is in alpha: `@nebulr-group/bridge-svelte@alpha` (SvelteKit), `@nebulr-group/bridge-nestjs@alpha` (NestJS) and `@nebulr-group/bridge-auth-core@alpha` (any other JavaScript app). Never install them from `latest`: that is the 0.x line, which talks to the old Bridge and fails here. Each plugin needs **one setting, the app's issuer**; there is no app id setting and no API address.
+> **This is the 1.0 line.** The new Bridge works with the 1.0 plugins only, published on the `alpha` tag while 1.0 is in alpha: `@nebulr-group/bridge-svelte@alpha` (SvelteKit), `@nebulr-group/bridge-nestjs@alpha` (NestJS), `@nebulr-group/bridge-nextjs@alpha` (Next.js), `@nebulr-group/bridge-react@alpha` (React), `@nebulr-group/bridge-angular@alpha` (Angular), `@nebulr-group/bridge-express@alpha` (Express) and `@nebulr-group/bridge-auth-core@alpha` (any other JavaScript app). Never install them from `latest`: that is the 0.x line, which talks to the old Bridge and fails here. Each plugin needs **one setting, the app's issuer**; there is no app id setting and no API address.
 >
-> **React, Next.js, Angular and Express have no 1.0 plugin yet.** Do not build on their 0.x plugins: tell the developer, and offer auth-core (`bridge guide javascript`) for a JavaScript app, or wait for the plugin.
+> **Next.js, React, Angular and Express have 1.0 plugins too.** Use them, never their 0.x versions from `latest`.
 
 > **Related master prompts:** if the user asked for flags or billing specifically (not sign-in), route them:
 > - Feature flags only → `bridge guide flags`
@@ -59,7 +59,10 @@ Scan the current directory and its immediate subdirectories for `package.json` f
 2. **Detect the framework** (from `dependencies` + `devDependencies`):
    - `@sveltejs/kit` → **SvelteKit** (1.0 plugin: `bridge guide svelte`)
    - `@nestjs/core` → **NestJS** (1.0 plugin: `bridge guide nestjs`)
-   - `next`, `react`, `@angular/core`, `express` → **no 1.0 plugin yet**: say so (see the note at the top) and offer auth-core, `bridge guide javascript`
+   - `next` → **Next.js** (1.0 plugin: `bridge guide nextjs`); check it before `react`, which a Next.js app also has
+   - `react` → **React** (1.0 plugin: `bridge guide react`)
+   - `@angular/core` → **Angular** (1.0 plugin: `bridge guide angular`)
+   - `express` → **Express** (backend; 1.0 plugin: `bridge guide express`)
    - any other JavaScript app (Vite, a plain Node server, a worker) → **auth-core**: `bridge guide javascript` (browser) and `bridge guide javascript server`
 
 3. **Detect existing auth** (from `dependencies` + `devDependencies`):
@@ -97,7 +100,6 @@ When you find missing pieces, name each one to the user and what it breaks ("the
 - **One project:** integrate it. Do not ask which.
 - **Several projects:** ask once which to integrate ("I found a SvelteKit app in `./web` and a NestJS API in `./api`: set up both?").
 - **Existing auth** (Bridge 0.x, nblocks or a third-party library): say so in one line and what will happen to it.
-- **A framework with no 1.0 plugin:** say so in one line, and what you propose instead.
 
 **Sign-in (frontend projects only).** Sign-in happens inside the app: the plugin serves the sign-in, sign-up, email-link and password pages on the app's own `/auth` routes, inside its own layout, styled to match the app's existing design (Step 4). There is nothing to choose. (If the developer explicitly asks for Bridge's hosted sign-in page, respect that: the per-framework sign-in guide has hosted mode.)
 
@@ -162,7 +164,10 @@ For each confirmed project, fetch the framework's guide.
 | SvelteKit | `bridge guide svelte` | `bridge guide svelte sdk-auth`, `bridge guide svelte branding` |
 | NestJS (backend) | `bridge guide nestjs` | `bridge guide nestjs auth` |
 | Any other JavaScript app | `bridge guide javascript` | `bridge guide javascript server` for its server |
-| React, Next.js, Angular, Express | no 1.0 plugin yet | `bridge guide react` (and the others) says what to use instead |
+| Next.js | `bridge guide nextjs` | `bridge guide nextjs sdk-auth`, `bridge guide nextjs branding` |
+| React | `bridge guide react` | `bridge guide react sdk-auth`, `bridge guide react branding` |
+| Angular | `bridge guide angular` | the guide names its sign-in and look pages |
+| Express (backend) | `bridge guide express` | the guide names its sign-in page |
 
 **Match the app's design.** The sign-in pages render inside the app, so they must look like the rest of it, not like Bridge's defaults. Read the app's existing styles first (global CSS, CSS variables, Tailwind theme, the font it loads, an existing button and input) and set the `--bridge-*` design tokens from them in the app's own stylesheet; if the app wraps its pages in a card or shell, give the sign-in pages the same frame. `bridge guide svelte branding` has the mapping and every token. Ask for colours only when the project has no styles of its own.
 
