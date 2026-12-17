@@ -1,0 +1,17 @@
+{
+  "package": "@nebulr-group/bridge-auth-core",
+  "line": 1,
+  "tag": "alpha",
+  "settings": [
+    { "name": "PUBLIC_BRIDGE_ISSUER", "where": "browser", "secret": false, "value": "issuer" },
+    { "name": "BRIDGE_ISSUER", "where": "server", "secret": false, "value": "issuer", "when": "server" },
+    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save", "when": "server", "optional": true }
+  ],
+  "addresses": {
+    "origin": "{appUrl}",
+    "signInReturn": "{appUrl}/auth/callback",
+    "defaultReturn": "{appUrl}/auth/callback",
+    "emailLinks": "{appUrl}/auth"
+  },
+  "topics": ["integration", "server"]
+}

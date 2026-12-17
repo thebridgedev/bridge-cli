@@ -38,7 +38,6 @@ bridge plan create free --name Free --no-trial --limit tickets=3 --limit exports
 bridge plan create pro --name Pro --price "29 USD/month" --price "290 USD/year" --trial-days 14 --feature analytics --limit tickets=unlimited --limit exports=1000
 bridge plan limit set free tickets=5
 bridge plan feature add pro analytics
-bridge plan list
 ```
 
 **A workspace with no plan has no limits.** Bridge puts no workspace on a plan by itself: a new workspace picks one on the frontend's plan page (the paywall sends a workspace with no plan there; bridge-svelte's billing routes) or signs up through a plan's sign-up link. Until it holds a plan, every `@RequireQuota` lets it through. If the developer wants every new workspace to start on the free plan, say so plainly: that is the frontend's paywall (choosing the free plan takes effect at once, no checkout); an API with no frontend moves each workspace itself, with `set_tenant_plan` (MCP), `bridge tenant set-plan --id <workspace> --plan <key>` (CLI) or the plan picker on the workspace in the dashboard. Never promise a limit to a workspace that holds no plan.
