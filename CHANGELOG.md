@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.18] - 2026-12-17
+
+### Changed
+
+- **`bridge doctor` checks what the project's package reads, from the guides, not from a hand-written list (TBP-1348).** It finds the framework from the Bridge package in `package.json` (else from the settings the env files set), picks the version line as `bridge guide` does, and checks the settings in that line's `about.json`: each missing one says how to get it (the issuer, `bridge key code` for the app key, a secret to generate locally, a value from the dashboard), never asking for a key. An optional setting, one needed only for server-side rendering, or one kept in a source file is a note, never an error. A 0.x package is named as the error (`PLUGIN_ON_OLD_LINE`); 0.x settings left in a 1.x project are a warning (`OLD_PLUGIN_SETTINGS`). `--url <address>` fills the line's app addresses and names any the app has not registered. `--framework` takes every guide framework. Without the network, the app's own checks still run and the answer says what was not checked. `APP_ID_MISMATCH`, `BASE_URL_MISMATCH` and the 0.x callback-variable checks are gone: no 1.x package reads those settings.
+- `bridge flag init` takes its frameworks from the guides and installs the package of the project's line (`@<tag>`); its next steps no longer end with a check.
+
 ## [1.0.0-alpha.17] - 2026-12-17
 
 ### Changed

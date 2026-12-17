@@ -155,7 +155,7 @@ async function read(ctx: Context, url: string): Promise<string | null> {
 }
 
 /** Where a framework guide command looks for the project, and the version it was told. */
-interface ProjectOptions {
+export interface ProjectOptions {
   readonly project?: string;
   readonly installed?: string;
   /** The line a fresh project gets, whatever the current folder has installed. */
@@ -175,7 +175,7 @@ async function readAbout(ctx: Context, framework: GuideFramework, line: number):
 }
 
 /** The line of a framework's package for the project: its installed version (`--installed`, else package.json), else npm's current tag. */
-async function lineFor(ctx: Context, framework: GuideFramework, options: ProjectOptions): Promise<LinePick> {
+export async function lineFor(ctx: Context, framework: GuideFramework, options: ProjectOptions): Promise<LinePick> {
   const installed = options.fresh === true ? null : options.installed?.trim() || (await installedVersion(options.project ?? process.cwd(), npmNameOf(framework)));
   const registry = ctx.deps.updates?.registry ?? DEFAULT_REGISTRY;
   return pickLine(framework, installed || null, () => newestVersion(ctx.deps.fetch, registry, npmNameOf(framework)), (line) => readAbout(ctx, framework, line));

@@ -6,7 +6,9 @@ import { evaluateFlag } from '../flag-evaluator/evaluate.js';
 import type { EvaluationContext, FlagDefinition, SegmentDefinition } from '../flag-evaluator/model.js';
 import { apps } from '../api/apps.js';
 import { CliError } from '../core/errors.js';
+import { GUIDE_FRAMEWORKS, isGuideFramework, npmNameOf, type GuideFramework } from '../core/guide-lines.js';
 import { action, collect, type Context, type Deps } from './context.js';
+import { lineFor } from './guide.command.js';
 
 function oneOf<T extends string>(list: readonly T[], what: string) {
   return (value: string): T => {
@@ -234,7 +236,7 @@ export function registerFlagCommands(program: Command, deps: Deps): void {
   flag
     .command('init')
     .description('Set up flags in a project: finds its framework, writes bridge-flags.config.json (the app and server it was wired against) and says what to install and read')
-    .option('--framework <name>', 'svelte | react | nextjs | angular | nestjs | express (default: found from package.json)')
+    .option('--framework <name>', `${GUIDE_FRAMEWORKS.join(' | ')} (default: found from package.json)`)
     .option('--cwd <path>', 'The project directory (default: here)')
     .option('--no-config', 'Do not write bridge-flags.config.json')
     .option('--base-url <url>', 'The server address to write (default: the one this CLI reached)')
@@ -242,19 +244,21 @@ export function registerFlagCommands(program: Command, deps: Deps): void {
     .action(
       action(deps, async (ctx, opts: { framework?: string; cwd?: string; config?: boolean; baseUrl?: string; force?: boolean }) => {
         const dir = resolve(opts.cwd ?? '.');
-        const FRAMEWORKS = ['svelte', 'react', 'nextjs', 'angular', 'nestjs', 'express'];
+        // The frameworks are the guides' package folders; which package and version to install comes from npm and the guides.
+        const FRAMEWORKS: readonly string[] = GUIDE_FRAMEWORKS;
         let framework = opts.framework;
         if (framework !== undefined && !FRAMEWORKS.includes(framework)) throw new CliError('invalid', `${framework} is not a framework: ${FRAMEWORKS.join(', ')}.`);
         if (framework === undefined) {
           try {
             const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { dependencies?: object; devDependencies?: object };
             const names = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
-            framework = FRAMEWORKS.find((each) => names.some((name) => name.endsWith(`bridge-${each}`))) ?? FRAMEWORKS.find((each) => names.includes(each === 'nextjs' ? 'next' : each === 'angular' ? '@angular/core' : each === 'nestjs' ? '@nestjs/core' : each));
+            framework = FRAMEWORKS.find((each) => isGuideFramework(each) && each !== 'javascript' && names.includes(npmNameOf(each))) ?? FRAMEWORKS.find((each) => names.includes(each === 'nextjs' ? 'next' : each === 'angular' ? '@angular/core' : each === 'nestjs' ? '@nestjs/core' : each));
           } catch {
             framework = undefined;
           }
           if (framework === undefined) throw new CliError('invalid', 'Could not tell which framework the project uses.', { hint: `Pass --framework <${FRAMEWORKS.join('|')}>, or --cwd <the project>.` });
         }
+        const pick = await lineFor(ctx, framework as GuideFramework, { project: dir });
         const { c, appId } = await ctx.forApp();
         const app = await apps.get(c, appId);
         const baseUrl = opts.baseUrl ?? new URL(await ctx.issuer()).origin;
@@ -273,8 +277,8 @@ export function registerFlagCommands(program: Command, deps: Deps): void {
           app: { id: app.id, name: app.name },
           baseUrl,
           configFile: written,
-          install: { package: `@nebulr-group/bridge-${framework}`, command: `npm install @nebulr-group/bridge-${framework}` },
-          nextSteps: [`Read the guide: \`bridge guide ${framework} feature-flags\`.`, 'Create the first flag: `bridge flag create <key>`.', 'Check the project against the app: `bridge doctor`.'],
+          install: { package: pick.package, command: `npm install ${pick.package}@${pick.tag}` },
+          nextSteps: [`Read the guide: \`bridge guide ${framework} feature-flags\`.`, 'Create the first flag: `bridge flag create <key>`.'],
         });
       }),
     );

@@ -80,9 +80,26 @@ export async function newestVersion(fetchFn: Fetch, registry: string, name: stri
   }
 }
 
+/** One setting a line of a package reads. */
+export interface AboutSetting {
+  readonly name: string;
+  readonly where: 'server' | 'browser';
+  readonly secret: boolean;
+  /** issuer | key-save | generate | developer */
+  readonly value: string;
+  /** The file it goes in, when not the package's env file (e.g. src/environments/environment.ts). */
+  readonly file?: string;
+  /** When it is needed, if not always (server-rendering). */
+  readonly when?: string;
+  readonly optional: boolean;
+}
+
 export interface About {
   readonly package: string;
   readonly tag: string;
+  readonly settings: readonly AboutSetting[];
+  /** Templates with `{appUrl}`, by use: origin, signInReturn, emailLinks, and any others. */
+  readonly addresses: Readonly<Record<string, string>>;
   readonly topics: readonly string[];
   readonly minVersion: Readonly<Record<string, string>>;
 }
@@ -101,8 +118,23 @@ export function parseAbout(text: string): About | null {
   const doc = raw as Record<string, unknown>;
   if (typeof doc['package'] !== 'string' || doc['package'].trim() === '') return null;
   const min = doc['minVersion'] !== null && typeof doc['minVersion'] === 'object' ? (doc['minVersion'] as Record<string, unknown>) : {};
+  const strings = (value: unknown): Record<string, string> =>
+    value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value as Record<string, unknown>).filter((entry): entry is [string, string] => typeof entry[1] === 'string')) : {};
+  const settings = Array.isArray(doc['settings'])
+    ? (doc['settings'] as unknown[]).flatMap((each): AboutSetting[] => {
+        if (each === null || typeof each !== 'object') return [];
+        const one = each as Record<string, unknown>;
+        if (typeof one['name'] !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(one['name'])) return [];
+        const text = (key: string) => (typeof one[key] === 'string' && (one[key] as string).trim() !== '' ? (one[key] as string).trim() : undefined);
+        const file = text('file');
+        const when = text('when');
+        return [{ name: one['name'], where: one['where'] === 'browser' ? 'browser' : 'server', secret: one['secret'] === true, value: text('value') ?? '', ...(file === undefined ? {} : { file }), ...(when === undefined ? {} : { when }), optional: one['optional'] === true }];
+      })
+    : [];
   return {
     package: doc['package'].trim(),
+    settings,
+    addresses: strings(doc['addresses']),
     tag: typeof doc['tag'] === 'string' && doc['tag'].trim() !== '' ? doc['tag'].trim() : CURRENT_TAG,
     // The SDK sign-in guide (`sdk-auth`) is the auth topic.
     topics: [...new Set(Array.isArray(doc['topics']) ? doc['topics'].filter((each): each is string => typeof each === 'string').map(topicName) : [])],
@@ -148,4 +180,10 @@ export async function pickLine(
     package: about?.package ?? npmNameOf(framework),
     tag: about?.tag ?? CURRENT_TAG,
   };
+}
+
+/** A line's address templates with `{appUrl}` filled, when the project's own address is known. */
+export function fillAddresses(templates: Readonly<Record<string, string>>, appUrl: string | null): Record<string, string> {
+  const base = appUrl === null ? null : appUrl.trim().replace(/\/+$/, '');
+  return Object.fromEntries(Object.entries(templates).map(([use, template]) => [use, base === null ? template : template.split('{appUrl}').join(base)]));
 }
