@@ -73,7 +73,6 @@ interface Difference {
 const ADDRESS_USES: Readonly<Record<string, { readonly use: string; readonly code: string }>> = {
   origin: { use: 'browser-origin', code: 'ORIGIN_NOT_ALLOWED' },
   signInReturn: { use: 'sign-in-return', code: 'CALLBACK_NOT_REGISTERED' },
-  serverSessionReturn: { use: 'sign-in-return', code: 'CALLBACK_NOT_REGISTERED' },
   emailLinks: { use: 'email-links', code: 'ADDRESS_NOT_REGISTERED' },
   defaultReturn: { use: 'default-return', code: 'DEFAULT_RETURN_DIFFERS' },
 };

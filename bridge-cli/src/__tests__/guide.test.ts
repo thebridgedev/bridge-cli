@@ -4,6 +4,7 @@
  */
 import { createFakeBridge } from './helpers/fake-bridge';
 import { createCli } from './helpers/run';
+import { parseAbout } from '../core/guide-lines';
 
 const FILES: Record<string, string> = {
   'bridge-cli/guides/v1/prompts/auth-master-integration-prompt.md': '# Master',
@@ -261,5 +262,13 @@ describe('bridge guide: one public place, read live', () => {
     expect(run.error).toMatchObject({ code: 'network' });
     expect(String(run.error?.['message'])).toContain("Bridge's guides could not be reached");
     expect(run.texts).toEqual([]);
+  });
+});
+
+describe('about.json topics', () => {
+  it('reads topics written as guide file names as topics: sdk-auth is auth, billing-prompt is billing; an unknown name is kept', () => {
+    const about = parseAbout(JSON.stringify({ package: '@nebulr-group/bridge-angular', topics: ['sdk-auth', 'billing-prompt', 'mcp/team-prompt.md', 'Feature-Flags', 'something-new'], minVersion: { 'sdk-auth': '1.0.0-alpha.2', 'billing-prompt': '1.0.0-alpha.3' } }));
+    expect(about?.topics).toEqual(['auth', 'billing', 'team', 'feature-flags', 'something-new']);
+    expect(about?.minVersion).toEqual({ auth: '1.0.0-alpha.2', billing: '1.0.0-alpha.3' });
   });
 });

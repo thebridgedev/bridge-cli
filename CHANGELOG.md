@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.19] - 2026-12-17
+
+### Changed
+
+- about.json topics and `minVersion` keys written as guide file names are read as topics: `sdk-auth` is `auth`, `billing-prompt` is `billing`; a name the CLI does not know is kept, never refused (TBP-1348).
+- `bridge doctor` no longer knows a `serverSessionReturn` address: no package uses it.
+
 ## [1.0.0-alpha.18] - 2026-12-17
 
 ### Changed

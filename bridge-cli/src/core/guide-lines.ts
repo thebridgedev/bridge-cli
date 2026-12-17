@@ -110,7 +110,14 @@ export interface About {
   readonly minVersion: Readonly<Record<string, string>>;
 }
 
-const topicName = (topic: string): string => (topic === 'sdk-auth' ? 'auth' : topic);
+/**
+ * A topic as about.json may write it, as the guide's file name or as the topic: `sdk-auth`, `billing-prompt`,
+ * `mcp/team-prompt.md` are auth, billing and team. A name it does not know is kept as it is, never refused.
+ */
+export const topicName = (topic: string): string => {
+  const bare = topic.trim().toLowerCase().replace(/^.*\//, '').replace(/\.md$/, '').replace(/-prompt$/, '');
+  return bare === 'sdk-auth' ? 'auth' : bare;
+};
 
 /** An about.json read leniently: fields it does not know are ignored; without a package name it is no about.json. */
 export function parseAbout(text: string): About | null {
