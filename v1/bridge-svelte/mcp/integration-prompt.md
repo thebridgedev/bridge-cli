@@ -109,13 +109,46 @@ export const load = bridgeBootstrap({
 
 That is the integration. What each piece does:
 
-- **`ssr = false`** is required: Bridge runs in the browser.
+- **`ssr = false`** keeps Bridge in the browser: the default. For pages rendered on the server, see *Pages rendered on the server* below.
 - **Everything is protected by default** (`defaultAccess: 'protected'`). The sign-in pages under `auth.base` (`/auth`) are always reachable; open other pages with `public: true` rules. In an app that already has pages, ask the developer which of them need sign-in: a page that was open before stays open (`public: true`) unless they say otherwise. A signed-out visitor on a protected page goes to `/auth/sign-in?redirectUri=…` and comes back to that page afterwards.
 - **`<BridgeBootstrap>`** renders the app once Bridge is ready, starts flags and Live updates, follows the email links, and renders the "Confirm it is you" and upgrade dialogs. Write no ready-state logic of your own; put navigation and the shell inside it.
 - **The styles import** gives Bridge's components their structure and default look. Keep it, also with Tailwind or a component library, and make it match the app with `--bridge-*` tokens (step 5).
 - **The `[...bridge]` file** serves every sign-in page: `/auth/sign-in`, `/auth/sign-up`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/set-password`, `/auth/invite`, `/auth/workspaces`, `/auth/magic-link`, `/auth/passkey-setup`, and `/auth/profile` (the signed-in person's profile and Security settings: passkeys, password, two-step; link to it from your account menu). Any other address under `/auth` gets the app's own 404.
 
 **Route rules.** `match` is an exact path, a path with `*` (`'/docs/*'`) or a `RegExp`; the first match wins. `public: true` opens a page to visitors. `featureFlag: 'key'` (or `{ any: [...] }` / `{ all: [...] }`) with `redirectTo` closes a page while the flag is off. Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
+
+### Pages rendered on the server
+
+Browser-only (`ssr = false`, above) is the default. When the developer wants pages rendered on the server (SvelteKit's own default), leave out `export const ssr = false;`: the server then signs people in itself. The session lives in two cookies the page cannot read, so load functions and the first page after sign-in know who is signed in, and a signed-out visitor never gets a protected page's HTML. It needs three settings and two more files:
+
+1. **The app key, `BRIDGE_APP_KEY`.** Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes the key into `.env` (readable only by its owner, kept out of git) and prints only "saved". Never read or print it.
+2. **A session secret, `BRIDGE_SESSION_SECRET`.** The app's own, at least 32 characters, separate from the app key. Make it and write it into `.env` in one step, without showing it:
+
+   ```bash
+   node -e "require('fs').appendFileSync('.env','BRIDGE_SESSION_SECRET='+require('crypto').randomBytes(32).toString('base64url')+'\n',{mode:0o600})"
+   ```
+
+   Run it once. Production gets its own secret in the hosting's settings. Without it `bridgeHandle` refuses to start (never while SvelteKit builds).
+3. **The session's sign-in return.** Register `<origin>/auth/session/callback`: `bridge app address add http://localhost:5173/auth/session/callback --use sign-in-return` (MCP: `add_redirect_uri`). Production adds its own the same way.
+
+Keep the route rules in one list that both sides import, then:
+
+```ts
+// src/hooks.server.ts (SvelteKit 2)
+import { env } from '$env/dynamic/private';
+import { env as pub } from '$env/dynamic/public';
+import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge-rules';
+
+export const handle = bridgeHandle({ issuer: pub.PUBLIC_BRIDGE_ISSUER, appKey: env.BRIDGE_APP_KEY, session: { secret: [env.BRIDGE_SESSION_SECRET] }, rules });
+```
+
+```ts
+// src/routes/+layout.server.ts: who is signed in (never a token), for bridgeBootstrap
+export const load = ({ locals }) => ({ session: locals.bridge.session });
+```
+
+`src/routes/+layout.ts` keeps `export const load = bridgeBootstrap({ rules })`, with the same `rules`, and without the `ssr` line. On SvelteKit 3, import the settings from `$app/env/private` and `$app/env/public`, and declare `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` in `src/env.ts` next to the issuer, each as `{ schema: (value) => value }` (read when the app starts, so a build needs no secret). Load functions read `event.locals.bridge.session`; `require(event)` and `flagsFor(event)` work as before.
 
 ## 4. Signed in, signing out, calling your API
 
@@ -177,7 +210,7 @@ Reach for these before writing an equivalent; each is imported from `@nebulr-gro
 - The app has a default sign-in return (`<origin>/auth/callback`), or sign-up cannot finish
 - `.env` has `PUBLIC_BRIDGE_ISSUER` and nothing else of Bridge's (and `src/env.ts` declares it on SvelteKit 3)
 - The dev origin is a `browser-origin` address and `<origin>/auth` the `email-links` address
-- `src/routes/+layout.ts`: `ssr = false` and `export const load = bridgeBootstrap({ rules })`
+- `src/routes/+layout.ts`: `ssr = false` (or the server session, as under *Pages rendered on the server*) and `export const load = bridgeBootstrap({ rules })`
 - `src/routes/+layout.svelte`: styles imported, the app inside `<BridgeBootstrap>`, no ready flag of your own
 - `src/routes/auth/[...bridge]/+page.svelte` renders `<BridgeAuthRoutes />`
 - The look follows the app (`bridge guide svelte branding`)
