@@ -1,0 +1,19 @@
+{
+  "package": "@nebulr-group/bridge-angular",
+  "line": 1,
+  "tag": "alpha",
+  "settings": [
+    { "name": "bridgeIssuer", "file": "src/environments/environment.ts", "where": "browser", "secret": false, "value": "issuer" },
+    { "name": "BRIDGE_ISSUER", "where": "server", "secret": false, "value": "issuer", "when": "server-rendering" },
+    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save", "when": "server-rendering" },
+    { "name": "BRIDGE_SESSION_SECRET", "where": "server", "secret": true, "value": "generate", "when": "server-rendering" }
+  ],
+  "addresses": {
+    "origin": "{appUrl}",
+    "signInReturn": "{appUrl}/auth/callback",
+    "defaultReturn": "{appUrl}/auth/callback",
+    "emailLinks": "{appUrl}/auth",
+    "serverSessionReturn": "{appUrl}/auth/session/callback"
+  },
+  "topics": ["integration", "sdk-auth", "feature-flags", "billing", "team", "branding"]
+}
