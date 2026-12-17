@@ -27,7 +27,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 | The server's app key | `create_integration_key_code`, then run the command it returns | `bridge key code`, then run the command it prints |
 | A feature a plan sells | `add_plan_feature` | `bridge plan feature add <plan> <key>=<name>` |
 | Is Stripe connected? | `get_stripe_status` | `bridge stripe status` |
-| Connect Stripe (test mode) | `setup_payments` | `bridge stripe connect` |
+| Connect Stripe (test mode) | — (the developer, in the Bridge dashboard; the keys never go through you) | — (the developer runs `bridge stripe connect` in their own terminal) |
 | Where payers return after checkout | `update_app` (`checkoutReturnUrl`) | `bridge billing settings --return-url <url>` |
 | This prompt | `get_integration_guide` (topic `billing-master`) | `bridge guide billing` |
 | The per-framework billing guide (Step 4) | `get_integration_guide` (topic `billing`) with the framework | `bridge guide billing --framework <name>` |
@@ -118,14 +118,13 @@ If there are no limits or features, those tables are empty: skip their commands 
 
 ## Step 3b — Connect Stripe, then create the plans
 
-Paid prices are created in Stripe as they are saved, so connect Stripe first:
+Paid prices are created in Stripe as they are saved, so connect Stripe first. `bridge stripe status` (MCP: `get_stripe_status`) says whether it is connected. If not, the developer connects it: Stripe's keys are theirs (from `dashboard.stripe.com/apikeys`) and never go through you. Tell them to enter them in the Bridge dashboard, or to run this in their own terminal, which asks for the test secret key (`sk_test_…`) without echo:
 
 ```bash
-bridge stripe status
 bridge stripe connect --publishable-key pk_test_…
 ```
 
-`bridge stripe connect` asks for the test secret key (`sk_test_…`) without echo (or reads it with `--secret-key-stdin`). The keys are the developer's, from `dashboard.stripe.com/apikeys`: ask for them, never invent or reuse one. It needs a recent sign-in; the CLI says so when the session is older.
+Never ask for a key; if they paste one into the chat, don't use it. Go on once Stripe shows as connected.
 
 Then the metrics, and each plan in one command, from the confirmed tables:
 

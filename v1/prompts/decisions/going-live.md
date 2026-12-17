@@ -8,7 +8,7 @@ Everything between "it works on my machine" and real users signing up and paying
 
 `get_setup_status` / `bridge setup status` lists every item (the app's addresses, sign-in methods, the email sender, Stripe, plans, the first real sign-in) as configured, missing or needing attention, each with its next step. Its `productionNeeds` is what must still change before real users arrive: localhost addresses, test Stripe keys, an unconfirmed sender. Work from that list, not from memory.
 
-`list_apps` / `bridge app list` shows which apps the developer has. `diagnose_integration` / `bridge doctor` compares the project's settings with the app they point at.
+`list_apps` / `bridge app list` shows which apps the developer has.
 
 ## Ask the developer
 
@@ -16,8 +16,8 @@ Product questions. Ask, wait, never guess.
 
 1. **Is the app you have been building with already serving real users?** If yes, it is the production app. If no, see "a separate production app" below.
 2. **What is the production address of the frontend** (and of the backend)?
-3. **For each social sign-in provider: the production client id and secret,** if they use a different provider app in production. They are saved in the dashboard.
-4. **The live Stripe keys** (`sk_live_…`, `pk_live_…`), from the Stripe account that should receive the money. Never invent, guess or reuse a key.
+3. **Does each social sign-in provider use a different provider app in production?** If so, the developer saves its client id and secret in the dashboard (Authentication › Login) or with `bridge auth providers set` in their own terminal. Never ask for them.
+4. **Which Stripe account should receive the money?** The developer enters its live keys (`sk_live_…`, `pk_live_…`) in the Bridge dashboard, or runs `bridge stripe connect --live` in their own terminal (it asks for the secret key without echo). Never ask for a key; if they paste one into the chat, don't use it.
 5. **Which address and name should emails come from** in production?
 
 **Only changed when you pass them.** No tool sets these on its own; left out, the current value stays: `update_app` (`uiUrl`, `allowedOrigins`) · `setup_communication` (`fromAddress`, `fromName`).
@@ -49,7 +49,7 @@ Product questions. Ask, wait, never guess.
 | Create a production app | `create_app`, then `use_app` | `bridge app create --name <name>` (it becomes the app commands act on) |
 | Production addresses | `update_app` | `bridge app address add https://app.example.com --use browser-origin`, `bridge app address add https://app.example.com/auth --use email-links` |
 | A key for the production server | — (the developer makes it, as above) | — (the developer makes it, as above) |
-| Live Stripe keys | `setup_payments` | `bridge stripe connect --live --publishable-key pk_live_…` |
+| Live Stripe keys | — (the developer, in the Bridge dashboard) | — (the developer runs `bridge stripe connect --live --publishable-key pk_live_…` in their own terminal) |
 | Email sender | `setup_communication` | `bridge setup communication --from-address … --from-name …` |
 | Copy flags | `export_feature_flags`, `import_feature_flags` | `bridge flag export --out flags.json`, `bridge flag import flags.json` |
 | Copy a plan | `apply_plan` | `bridge plan apply plan.json` |

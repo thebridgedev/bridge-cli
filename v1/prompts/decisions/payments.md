@@ -35,7 +35,7 @@ Product questions. Ask, wait, never guess. Then show the answer back as tables (
 - **Counter or gauge?** If deleting it frees room, it's a gauge (tickets, projects, stored files: never reset); if it happened, it's a counter (exports, AI completions, emails: reset each billing period). Decide from that sentence and say which you chose: `bridge metric set <key> --kind counter|gauge`.
 - **Seats are built in:** `bridge plan limit set pro seats=10`. Bridge counts the workspace's members itself and refuses an invite past the limit. No metric to create, nothing for the app to report.
 - **Reuse metric names the app already has** (`bridge metric list`) before inventing new ones. Reason: two names for one thing split the count.
-- **Connect Stripe with test keys first; live keys only when going live.** Reason: nobody is charged while you build. `bridge stripe connect` (test mode) / `setup_payments`.
+- **Connect Stripe with test keys first; live keys only when going live.** Reason: nobody is charged while you build. The developer connects it, in the Bridge dashboard or with `bridge stripe connect` (test mode) in their own terminal; Stripe's keys never go through you.
 - **Connect Stripe before adding paid prices.** Reason: each price is created in Stripe as it is saved.
 - **Leave the paywall on** unless the developer says otherwise. Reason: a new workspace is then asked to choose a plan before it uses the app. It is the flag `bridge-app-active`; `billing: { paywall: false }` in `bridgeBootstrap()` turns the page off.
 - **A workspace with no plan is normal.** It has none of the plan's features, and the plan page or the app's own upgrade prompt shows it the plans. Never report it as a fault.
@@ -62,7 +62,7 @@ The flag and its rule are set up in the **feature-control** guide.
 
 | Step | MCP | CLI |
 |---|---|---|
-| Connect Stripe (keys from the developer) | `setup_payments` | `bridge stripe connect --publishable-key pk_test_…` (asks for the secret key) |
+| Connect Stripe | — (the developer, in the Bridge dashboard; the keys never go through you) | — (the developer runs `bridge stripe connect --publishable-key pk_test_…` in their own terminal; it asks for the secret key without echo) |
 | A metric | `set_plan_quota` (`metric`, `kind`) | `bridge metric set tickets --kind gauge --name Tickets` |
 | Set up or reshape one plan in one call | `apply_plan` | `bridge plan apply plan.json` |
 | Or create a plan with its prices | `create_plan` | `bridge plan create pro --name Pro --price "29 USD/month" --price "290 USD/year" --trial-days 14` |
