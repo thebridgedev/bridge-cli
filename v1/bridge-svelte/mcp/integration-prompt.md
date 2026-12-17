@@ -115,7 +115,7 @@ That is the integration. What each piece does:
 - **The styles import** gives Bridge's components their structure and default look. Keep it, also with Tailwind or a component library, and make it match the app with `--bridge-*` tokens (step 5).
 - **The `[...bridge]` file** serves every sign-in page: `/auth/sign-in`, `/auth/sign-up`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/set-password`, `/auth/invite`, `/auth/workspaces`, `/auth/magic-link`, `/auth/passkey-setup`, and `/auth/profile` (the signed-in person's profile and Security settings: passkeys, password, two-step; link to it from your account menu). Any other address under `/auth` gets the app's own 404.
 
-**Route rules.** `match` is an exact path, a path with `*` (`'/docs/*'`) or a `RegExp`; the first match wins. `public: true` opens a page to visitors. `featureFlag: 'key'` (or `{ any: [...] }` / `{ all: [...] }`) with `redirectTo` closes a page while the flag is off. Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
+**Route rules.** `match` is an exact path, a path with `*` (`'/docs/*'`) or a `RegExp`; the first match wins. `public: true` opens a page to visitors. `featureFlag: 'key'` (or `{ any: [...] }` / `{ all: [...] }`) with `redirectTo` closes a page while the flag is off. Adding a flag to a path that already has a rule is an edit of that rule, not a new one. With pages rendered on the server (below), the same list moves to `src/lib/bridge-rules.ts`, which `+layout.ts` and `hooks.server.ts` both import.
 
 ### Pages rendered on the server
 
@@ -131,7 +131,22 @@ Browser-only (`ssr = false`, above) is the default. When the developer wants pag
    Run it once. Production gets its own secret in the hosting's settings. Without it `bridgeHandle` refuses to start (never while SvelteKit builds).
 3. **The session's sign-in return.** Register `<origin>/auth/session/callback`: `bridge app address add http://localhost:5173/auth/session/callback --use sign-in-return` (MCP: `add_redirect_uri`). Production adds its own the same way.
 
-Keep the route rules in one list that both sides import, then:
+Move the route rules out of `+layout.ts` into one list that the browser and the server both import (on SvelteKit 3, import it as `#lib/bridge-rules`):
+
+```ts
+// src/lib/bridge-rules.ts: the rules that were inline in +layout.ts, unchanged
+export const rules = [{ match: '/', public: true }];
+```
+
+```ts
+// src/routes/+layout.ts: no `ssr` line
+import { bridgeBootstrap } from '@nebulr-group/bridge-svelte';
+import { rules } from '$lib/bridge-rules';
+
+export const load = bridgeBootstrap({ rules });
+```
+
+Then the server side:
 
 ```ts
 // src/hooks.server.ts (SvelteKit 2)
@@ -148,7 +163,7 @@ export const handle = bridgeHandle({ issuer: pub.PUBLIC_BRIDGE_ISSUER, appKey: e
 export const load = ({ locals }) => ({ session: locals.bridge.session });
 ```
 
-`src/routes/+layout.ts` keeps `export const load = bridgeBootstrap({ rules })`, with the same `rules`, and without the `ssr` line. On SvelteKit 3, import the settings from `$app/env/private` and `$app/env/public`, and declare `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` in `src/env.ts` next to the issuer, each as `{ schema: (value) => value }` (read when the app starts, so a build needs no secret). Load functions read `event.locals.bridge.session`; `require(event)` and `flagsFor(event)` work as before.
+On SvelteKit 3, import the settings from `$app/env/private` and `$app/env/public`, and declare `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` in `src/env.ts` next to the issuer, each as `{ schema: (value) => value }` (read when the app starts, so a build needs no secret). Load functions read `event.locals.bridge.session`; `require(event)` and `flagsFor(event)` work as before.
 
 ## 4. Signed in, signing out, calling your API
 
