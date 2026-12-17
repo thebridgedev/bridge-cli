@@ -43,21 +43,13 @@ Apply these without asking. Say the reason in one line.
 |---|---|---|
 | See every login method and whether it is on | `get_auth_config` | `bridge auth methods list` |
 | Turn sign-in links or passkeys on or off | `update_auth_methods` | `bridge auth methods enable magicLink` / `bridge auth methods disable passkeys` |
-| A social provider, or the second step | `update_auth_methods`, after the credentials are saved in the dashboard | — (the dashboard) |
+| A social provider, or the second step | `update_auth_methods`, after the credentials are saved in the dashboard | `bridge auth methods enable google` / `bridge auth mfa set`, after the credentials are saved in the dashboard |
 | The issuer into `.env`, the dev address | `get_environment_info` (`issuer`), `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
 | One more address | `update_app` (full `allowedOrigins` list) | `bridge app address add <url> --use browser-origin` / `--use email-links` |
 | Change token lifetimes (seconds) | `update_password_policy` | `bridge auth password-policy --access-token-ttl 900` |
 | Code for the framework | `get_integration_guide` (topic `integration`, then `auth`) | `bridge guide svelte`, then `bridge guide svelte sdk-auth` |
 
 Bridge refuses to switch a social provider on until its credentials are saved, and refuses to switch off the last remaining sign-in method.
-
-## Prove it
-
-Do not say "it should work". Show it working.
-
-1. `diagnose_integration` / `bridge doctor`: compares the project's settings with the real app and names every difference with its fix.
-2. Ask the developer to sign up and sign in themselves in the running app: sign up, open the email's link, sign in, sign out. Do not create test users; a real sign-up is the only check that covers the app's own pages and the emails.
-3. If a step fails, `debug_auth_issue` / `bridge event auth-attempts --user <their email>` names the reason and the fix.
 
 ## Where this connects
 

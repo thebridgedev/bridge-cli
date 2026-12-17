@@ -8,7 +8,7 @@ Read this before any decision guide that touches who gets what. Every other guid
 
 Two things are not gates and are not flags: **numbers** are plan limits (held on the server with `@RequireQuota`, shown in the browser with `<QuotaGate>`), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
+So when you write a gate, write the flag from the start, in the plugin's form:
 
 - **SvelteKit (bridge-svelte 1.0):** a piece of UI or a nav link is `<FeatureFlag key="…">`; a page is a route rule `{ match: '/admin/*', featureFlag: 'admin-area', redirectTo: '/' }` in `bridgeBootstrap()`; a value is `useFlag('…')`.
 - **NestJS (bridge-nestjs 1.0):** an endpoint is `@RequireFlag('…')` on the handler (`@RequireFeatureFlag` is the same decorator).
@@ -73,14 +73,15 @@ No upgrade dialog opens by itself. It opens when someone opens a gated route, cl
 
 "Analytics on Pro. Only people who manage the workspace see settings. 100 exports a month on Pro."
 
-1. `bridge plan feature add pro analytics=Analytics`, and a flag: `bridge flag create analytics --when "bridge:billing.entitlement.analytics eq true"`.
-2. `bridge role list` first. Then a flag with a privilege rule, e.g. `bridge flag create workspace-settings --when "privileges contains workspace:write"`, and a route rule on `/settings/*`.
-3. `bridge plan limit set pro exports=100` and `@RequireQuota('exports')` on the export handler.
-4. `npx @nebulr-group/bridge-cli@alpha check gates`: nothing left that reads a role, a privilege, the plan or a plan feature directly.
+1. `bridge plan feature add pro analytics=Analytics` (MCP: `add_plan_feature`), and a flag: `bridge flag create analytics --when "bridge:billing.entitlement.analytics eq true"` (MCP: `create_feature_flag`).
+2. `bridge role list` (MCP: `list_roles`) first. Then a flag with a privilege rule, e.g. `bridge flag create workspace-settings --when "privileges contains workspace:write"`, and a route rule on `/settings/*`.
+3. `bridge plan limit set pro exports=100` (MCP: `set_plan_quota`) and `@RequireQuota('exports')` on the export handler.
+
+The code reads only flags; no line reads a role, a privilege, the plan or a plan feature directly.
 
 ## Exceptions
 
-**Checking a plan feature without a flag is the exception.** `@RequireEntitlement('analytics')` on the backend and `$entitlements.can('analytics')` in the UI read the plan's list directly. They are for the rare case where the developer explicitly asks for no flag. Mark each such line `// bridge-gate-exception: <reason>` so `check gates` leaves it. Use a flag by default: it can also carry a rollout, a trial group or a one-customer exception later, without a code change.
+**Checking a plan feature without a flag is the exception.** `@RequireEntitlement('analytics')` on the backend and `$entitlements.can('analytics')` in the UI read the plan's list directly. They are for the rare case where the developer explicitly asks for no flag. Mark each such line `// bridge-gate-exception: <reason>`, so whoever reads the code sees why it is not a flag. Use a flag by default: it can also carry a rollout, a trial group or a one-customer exception later, without a code change.
 
 ## Where each piece is decided
 

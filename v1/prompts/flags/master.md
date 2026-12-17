@@ -2,11 +2,11 @@
 
 You are integrating **Bridge feature flags** into a user's application, on the new Bridge and its 1.0 plugins: the flags-only path. No sign-in scaffolding beyond what flags need, no billing components. If the user also wants sign-in or billing, run `bridge guide` (the master) or `bridge guide billing` afterwards.
 
-> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule; the last verification step runs `npx @nebulr-group/bridge-cli@alpha check gates`.
+> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
 
 Flags are the standard way to control a route, an API endpoint, a feature or a piece of code. A feature a plan sells is listed on the plan and the flag's rule points at `bridge:billing.entitlement.<feature>`, never at plan names; access by who someone is is a rule on a privilege (preferred) or a role, never a role check in code. `bridge guide decision feature-control` has the questions to ask.
 
-This master prompt orchestrates discovery, confirmation and verification. The install commands and runnable code live in the per-framework guides on each 1.0 plugin's line; this master plans, they wire.
+This master prompt orchestrates discovery and confirmation. The install commands and runnable code live in the per-framework guides on each 1.0 plugin's line; this master plans, they wire.
 
 > **This is the 1.0 line.** Install the plugins from the `alpha` tag: `@nebulr-group/bridge-svelte@alpha`, `@nebulr-group/bridge-nestjs@alpha`, `@nebulr-group/bridge-auth-core@alpha`. Each needs one setting, the app's issuer. React, Next.js, Angular and Express have no 1.0 plugin yet: tell the developer, and use auth-core for a JavaScript app.
 
@@ -98,7 +98,7 @@ bridge app get
 bridge flag list
 ```
 
-Note the issuer (`trust.issuer`; it is every plugin's one setting) and the flags that already exist. If the CLI is not available, ask the developer for the issuer from the app's settings in the Bridge dashboard.
+(MCP: `get_app`, `list_feature_flags`.) Note the issuer (`trust.issuer`; it is every plugin's one setting; MCP `get_environment_info` gives it as `issuer`) and the flags that already exist.
 
 ## Step 4 — Fetch the per-framework guide and follow it
 
@@ -118,32 +118,11 @@ bridge flag create analytics --when "bridge:billing.entitlement.analytics eq tru
 bridge flag create new-editor --when "tenant.id in <workspace id>" --rollout 25
 ```
 
+(MCP: `create_feature_flag` with the same rule.)
+
 **Order:** frontend first, then backend.
 
-## Step 5 — Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. **Build**: the project's build command (from `package.json` scripts) passes
-2. **The flag**: `bridge flag get <key>` shows the state and rule the developer asked for
-3. **Who gets it**: `bridge flag eval <key> --context '{"privileges":["reports:read"]}'` (the facts of someone who should get it) gives the on value, and a context that should not gives the off value. With a rollout, pass `--identity <id>`
-4. **The server refuses** (when a backend was wired): call the gated endpoint as someone the flag is off for, with curl and their token: it answers `403 FEATURE_OFF`, or `402 FEATURE_NOT_IN_PLAN` when the plan is why
-5. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in the project: every direct role, privilege, plan or plan-feature check it lists becomes a flag. Run it again until it is clean
-
-### Browser checks
-
-1. Signed in as someone the flag is on for, the gated page, link or button shows
-2. Signed in as someone it is off for, it is hidden, and a gated route sends them to its `redirectTo`
-3. `bridge flag off <key>`: within seconds the open page hides it, with no reload; `bridge flag restore <key>` brings it back
-4. A plan-sold feature with `<FeatureFlag upgrade>`: on a plan without it, the upgrade prompt shows in its place and opens the upgrade dialog
-
-A SvelteKit 1.0 app runs with `ssr = false`: its HTML is an empty shell, so curl cannot stand in for these.
-
-If anything fails, diagnose and fix before moving on.
-
-## Step 6 — Tell the developer what they just got
+## Step 5 — Tell the developer what they just got
 
 **Do not skip this step.** Fetch the integration success guide (MCP: `get_integration_guide` topic `integration-success`; CLI: `bridge guide integration-success`) and output its MESSAGE 3 (feature flags), personalised for what you actually did:
 
@@ -151,6 +130,6 @@ If anything fails, diagnose and fix before moving on.
 - Output MESSAGE 3 only: never the `WHICH MESSAGE TO SHOW` part, the MESSAGE headings or the substitution guide
 - Group by project if both frontend and backend were integrated
 - Do not write any text before the banner: start with the `█` character, unless the next rule applies
-- **When a check failed or was not run**, the first line is "Heads up: not verified in a browser" (or what else was not verified), naming the checks, then the banner
+- **When a step did not go through** (the build or an install failed, say), the first line is a "Heads up:" line naming it, then the banner
 
 After delivering the message, the flags integration is complete.

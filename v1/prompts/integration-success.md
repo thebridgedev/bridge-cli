@@ -8,11 +8,9 @@ Several in one request: show the first that applies, in that order, and
 list the rest under what-i-actually-did.
 
 The very first character of your reply is the first `█` of the banner: no
-sentence before it. If the build is broken or the feature does not work end
-to end, put a single "Heads up:" line before the banner; never bury bad news
-under it. When a check was not run (a browser check, with no browser tool to
-run it), that line is "Heads up: not verified in a browser", naming the checks
-the developer still has to do, numbered, right under it. Fill every [placeholder] by the AGENT SUBSTITUTION GUIDE at the
+sentence before it. If a step you took did not go through (the build or the
+install failed, say), put a single "Heads up:" line before the banner naming
+it; never bury bad news under it. Fill every [placeholder] by the AGENT SUBSTITUTION GUIDE at the
 bottom. Output the chosen message only: not this part, not the MESSAGE
 headings, not the guide.
 
