@@ -27,7 +27,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or run every c
 | What Bridge does, to relay to the developer | `get_started` | `bridge guide orientation` |
 | Read the app: issuer, addresses (Step 3) | `get_app`, `get_environment_info` (`issuer`) | `bridge app get` |
 | Read the sign-in methods (Step 3) | `get_auth_config` | `bridge auth config` |
-| Write the issuer into `.env` and add the dev address (Step 3b) | `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
+| Write the issuer into `.env` and add the dev address (Step 3b) | `get_environment_info` (`issuer`; you write it into `.env`), `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
 | Give the app its default sign-in return (Step 3b) | `update_app` (`defaultCallbackUri`: `<dev address>/auth/callback`) | `bridge app address add <dev address>/auth/callback --use sign-in-return`, then `bridge app default-return <dev address>/auth/callback` |
 | Add one more address (Step 3b) | `update_app` (`allowedOrigins` replaces the whole list: send every origin) | `bridge app address add <url> --use browser-origin` / `--use email-links` |
 | This prompt | `get_integration_guide` (topic `master`) | `bridge guide` |
@@ -175,13 +175,13 @@ Follow the per-framework guide. Pass these values from Step 3:
 - the **issuer**: the same for every project of the app. SvelteKit reads `PUBLIC_BRIDGE_ISSUER` (on SvelteKit 3, declared in `src/env.ts`, as the guide shows), NestJS reads `BRIDGE_ISSUER`, auth-core takes it as `createBridge({ issuer })`
 - the **package manager**: detected in Step 1, for every install command
 
-**What the handover looks like.** The guides are short because the plugins serve their own pages. On SvelteKit the whole sign-in integration is the issuer in `.env`, `src/routes/+layout.ts` (`export const ssr = false; export const load = bridgeBootstrap({ rules })`), `src/routes/+layout.svelte` (the styles import and `<BridgeBootstrap>`), and one file for every sign-in page, `src/routes/auth/[...bridge]/+page.svelte` rendering `<BridgeAuthRoutes />`. With plans, one more file serves the subscription pages: `src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`. On NestJS it is `BridgeModule.forRoot({ guard: { global: true } })` in `AppModule` and `BRIDGE_ISSUER` in the environment. Do not write sign-in, sign-up or password pages by hand, and no fetch helper for tokens (`bridgeFetch` adds the token). `bridge guide mechanisms` explains the levels and customisation rungs if the developer asks for more.
+**What the handover looks like.** The guides are short because the plugins serve their own pages. On SvelteKit the whole sign-in integration is the issuer in `.env`, `src/routes/+layout.ts` (`export const ssr = false; export const load = bridgeBootstrap({ rules })`), `src/routes/+layout.svelte` (the styles import and `<BridgeBootstrap>`), and one file for every sign-in page, `src/routes/auth/[...bridge]/+page.svelte` rendering `<BridgeAuthRoutes />`. With plans, one more file serves the subscription pages: `src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`. On NestJS it is `BridgeModule.forRoot({ guard: { global: true } })` in `AppModule` and `BRIDGE_ISSUER` in the environment. On Next.js, React, Angular and Express the per-framework guide names the files. Do not write sign-in, sign-up or password pages by hand, and no fetch helper for tokens (`bridgeFetch` adds the token). `bridge guide mechanisms` explains the levels and customisation rungs if the developer asks for more.
 
 **Order:** frontend first, then backend, so sign-in works before backend guards are added.
 
 ## Step 5 — Route protection defaults
 
-**Frontend (SvelteKit):**
+**Frontend (SvelteKit; other frameworks: the same defaults, in the files their guide names):**
 - Every route needs a signed-in person by default (`defaultAccess: 'protected'`, the default); the sign-in pages under `/auth` are always open
 - Mark as public only what is clearly public: the home or landing page (`{ match: '/', public: true }`), docs, a pricing page
 - Do NOT make other routes public by default. The user can relax this later for specific pages
@@ -191,7 +191,7 @@ Follow the per-framework guide. Pass these values from Step 3:
 - Mark as public: health checks and public read-only endpoints (`@Public()`)
 - Use `@CurrentActor()` on endpoints that need to know who calls (`personId`, `workspaceId`)
 
-Tell the user: "Every page needs sign-in except the ones I made public. You can open more pages to visitors in `src/routes/+layout.ts`; who may use what beyond that is a flag (`bridge flag list`)."
+Tell the user: "Every page needs sign-in except the ones I made public. You can open more pages to visitors in `src/routes/+layout.ts` (or where the framework's guide keeps the route rules); who may use what beyond that is a flag (`bridge flag list`)."
 
 ## Step 6 — Tell the developer what they just got
 
@@ -200,7 +200,7 @@ Fetch the success message guide (MCP: `get_integration_guide` topic `integration
 **Substitutions (always apply):**
 
 - `[project-name]` → the `name` field from the project's `package.json`
-- `[bridge-plugin]` → the installed Bridge plugin (`bridge-svelte`, `bridge-nestjs`, `bridge-auth-core`)
+- `[bridge-plugin]` → the installed Bridge plugin (`bridge-svelte`, `bridge-nestjs`, `bridge-nextjs`, `bridge-react`, `bridge-angular`, `bridge-express`, `bridge-auth-core`)
 - `[dev-url]` → the frontend development address from Step 3b (e.g. `http://localhost:5173`)
 
 **Personalisation rules:**

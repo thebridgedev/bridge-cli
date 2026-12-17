@@ -45,8 +45,8 @@ The plugin brings `@nebulr-group/bridge-auth-core` with it; the app does not dep
 ```bash
 # .env (server only; never in a browser bundle)
 BRIDGE_ISSUER=https://<bridge>/identity-access/apps/<app id>
-BRIDGE_APP_KEY=…            # written by the one-time-code command below; never read or print it
-BRIDGE_WEBHOOK_SECRETS=…    # the signing secret from the dashboard's Webhooks page; "new,old" during a rotation
+# BRIDGE_APP_KEY is written by the one-time-code command below; never write, read or print it yourself
+# BRIDGE_WEBHOOK_SECRETS: the developer's own; they copy the signing secret from the dashboard's Webhooks page into it ("new,old" during a rotation). No CLI command or MCP tool reads it, and it never goes through you
 ```
 
 `BRIDGE_APP_KEY` is an app key. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds what the integration needs, `billing.usage:write` for counting usage and holding plan limits included. Skip the key if the app neither counts, limits nor calls the management API.

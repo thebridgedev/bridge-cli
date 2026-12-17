@@ -43,7 +43,8 @@ Apply these without asking. Say the reason in one line.
 |---|---|---|
 | See every login method and whether it is on | `get_auth_config` | `bridge auth methods list` |
 | Turn sign-in links or passkeys on or off | `update_auth_methods` | `bridge auth methods enable magicLink` / `bridge auth methods disable passkeys` |
-| A social provider, or the second step | `update_auth_methods`, after the credentials are saved in the dashboard | `bridge auth methods enable google` / `bridge auth mfa set`, after the credentials are saved in the dashboard |
+| A social provider, after the developer saved its credentials in the dashboard | `update_auth_methods` (`googleSsoEnabled`, …) | `bridge auth methods enable google` |
+| The second step (MFA) | `update_auth_methods` (`mfaEnabled`) | `bridge auth mfa set --on` |
 | The issuer into `.env`, the dev address | `get_environment_info` (`issuer`), `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
 | One more address | `update_app` (full `allowedOrigins` list) | `bridge app address add <url> --use browser-origin` / `--use email-links` |
 | Change token lifetimes (seconds) | `update_password_policy` | `bridge auth password-policy --access-token-ttl 900` |
