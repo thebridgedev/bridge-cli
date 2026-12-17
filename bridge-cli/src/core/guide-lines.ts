@@ -90,14 +90,14 @@ export interface AboutSetting {
   /** The file it goes in, when not the package's env file (e.g. src/environments/environment.ts). */
   readonly file?: string;
   /** When it is needed, if not always (server-rendering). */
-  readonly when?: string;
+  readonly when?: readonly string[];
   readonly optional: boolean;
 }
 
 /** One app address a line uses: in about.json "{appUrl}/auth" or { "value": "...", "when": "server-rendering" }. */
 export interface AboutAddress {
   readonly value: string;
-  readonly when?: string;
+  readonly when?: readonly string[];
 }
 
 export interface About {
@@ -140,7 +140,7 @@ export function parseAbout(text: string): About | null {
         if (typeof one['name'] !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(one['name'])) return [];
         const text = (key: string) => (typeof one[key] === 'string' && (one[key] as string).trim() !== '' ? (one[key] as string).trim() : undefined);
         const file = text('file');
-        const when = text('when');
+        const when = whenOf(one['when']);
         return [{ name: one['name'], where: one['where'] === 'browser' ? 'browser' : 'server', secret: one['secret'] === true, value: text('value') ?? '', ...(file === undefined ? {} : { file }), ...(when === undefined ? {} : { when }), optional: one['optional'] === true }];
       })
     : [];
@@ -196,7 +196,7 @@ export async function pickLine(
 }
 
 /** A line's addresses with `{appUrl}` filled, when the project's own address is known. */
-export function fillAddresses(templates: Readonly<Record<string, AboutAddress>>, appUrl: string | null): Record<string, { url: string; when?: string }> {
+export function fillAddresses(templates: Readonly<Record<string, AboutAddress>>, appUrl: string | null): Record<string, { url: string; when?: readonly string[] }> {
   const base = appUrl === null ? null : appUrl.trim().replace(/\/+$/, '');
   return Object.fromEntries(Object.entries(templates).map(([use, address]) => [use, { url: base === null ? address.value : address.value.split('{appUrl}').join(base), ...(address.when === undefined ? {} : { when: address.when }) }]));
 }
@@ -210,8 +210,18 @@ function addressesIn(value: unknown): Record<string, AboutAddress> {
     else if (entry !== null && typeof entry === 'object') {
       const one = entry as Record<string, unknown>;
       if (typeof one['value'] !== 'string' || one['value'].trim() === '') continue;
-      out[use] = { value: one['value'].trim(), ...(typeof one['when'] === 'string' && one['when'].trim() !== '' ? { when: one['when'].trim() } : {}) };
+      const when = whenOf(one['when']);
+      out[use] = { value: one['value'].trim(), ...(when === undefined ? {} : { when }) };
     }
   }
   return out;
 }
+
+/** about.json's `when`: one condition or a list of them (needed if any applies), as free text; undefined when none is given. */
+export function whenOf(value: unknown): readonly string[] | undefined {
+  const list = (Array.isArray(value) ? value : [value]).filter((each): each is string => typeof each === 'string' && each.trim() !== '').map((each) => each.trim());
+  return list.length === 0 ? undefined : [...new Set(list)];
+}
+
+/** A `when` as a sentence says it: 'needed when: server endpoints or server rendering'. Unknown values are shown as they are. */
+export const whenText = (when: readonly string[]): string => `needed when: ${when.map((each) => each.replace(/[-_]+/g, ' ')).join(' or ')}`;

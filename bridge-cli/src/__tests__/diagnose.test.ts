@@ -77,6 +77,8 @@ const ABOUT: Record<string, unknown> = {
     settings: [
       { name: 'bridgeIssuer', file: 'src/environments/environment.ts', where: 'browser', secret: false, value: 'issuer' },
       { name: 'BRIDGE_ISSUER', where: 'server', secret: false, value: 'issuer', when: 'server-rendering' },
+      // A list of conditions: needed if any applies; an unknown one is shown as it is.
+      { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', when: ['server-endpoints', 'server-rendering', 'edge-functions'] },
     ],
     // As the aligned bridge-angular about.json: an address is a string, or { value, when }.
     addresses: { origin: '{appUrl}', signInReturn: { value: '{appUrl}/auth/session/callback', when: 'server-rendering' }, defaultReturn: '{appUrl}/auth/callback', emailLinks: '{appUrl}/auth', odd: 42 },
@@ -161,7 +163,8 @@ describe('doctor', () => {
     const angular = await cli.run(['doctor', '--dir', dir, '--framework', 'angular'], { fetch: withGuides() });
     expect(angular.data).toMatchObject({ ok: true, differences: [] });
     expect(JSON.stringify(angular.data.notes)).toContain('src/environments/environment.ts');
-    expect(JSON.stringify(angular.data.notes)).toContain('server-side rendering');
+    expect(JSON.stringify(angular.data.notes)).toContain('BRIDGE_ISSUER is not set; it is only needed when: server rendering');
+    expect(JSON.stringify(angular.data.notes)).toContain('BRIDGE_APP_KEY is not set; it is only needed when: server endpoints or server rendering or edge functions');
     // Its addresses: a conditional sign-in return missing from the app is a note naming the condition, never an error.
     await cli.run(['app', 'address', 'add', 'http://localhost:4200', '--use', 'browser-origin']);
     await cli.run(['app', 'address', 'add', 'http://localhost:4200/auth', '--use', 'email-links']);
@@ -169,7 +172,7 @@ describe('doctor', () => {
     await cli.run(['app', 'default-return', 'http://localhost:4200/auth/callback']);
     const addresses = await cli.run(['doctor', '--dir', dir, '--framework', 'angular', '--url', 'http://localhost:4200'], { fetch: withGuides() });
     expect(addresses.data).toMatchObject({ ok: true, differences: [] });
-    expect(JSON.stringify(addresses.data.notes)).toContain("http://localhost:4200/auth/session/callback as the app's signInReturn address only for server-side rendering");
+    expect(JSON.stringify(addresses.data.notes)).toContain("http://localhost:4200/auth/session/callback as the app's signInReturn address only needed when: server rendering");
   });
 
   it('without the guides, the app checks still run and the answer says what was not checked', async () => {

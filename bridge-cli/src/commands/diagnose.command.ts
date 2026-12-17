@@ -4,7 +4,7 @@ import type { Command } from 'commander';
 import { apps, type App } from '../api/apps.js';
 import { listEvents } from '../api/settings.js';
 import { CliError } from '../core/errors.js';
-import { fillAddresses, GUIDE_FRAMEWORKS, installedVersion, isGuideFramework, npmNameOf, olderThan, type GuideFramework, type LinePick } from '../core/guide-lines.js';
+import { fillAddresses, whenText, GUIDE_FRAMEWORKS, installedVersion, isGuideFramework, npmNameOf, olderThan, type GuideFramework, type LinePick } from '../core/guide-lines.js';
 import { action, type Context, type Deps } from './context.js';
 import { lineFor, type ProjectOptions } from './guide.command.js';
 import { sinceOf } from './settings.command.js';
@@ -109,7 +109,7 @@ export function diagnose(app: App, env: Readonly<Record<string, string>>, pick: 
       if (!has(setting.name)) {
         // An optional or conditional setting that is missing is never an error.
         if (setting.optional || setting.when !== undefined) {
-          notes.push(`${setting.name} is not set; it is ${setting.optional ? 'optional' : `only needed for ${setting.when === 'server-rendering' ? 'server-side rendering' : setting.when}`}.`);
+          notes.push(`${setting.name} is not set; it is ${setting.optional ? 'optional' : `only ${whenText(setting.when ?? [])}`}.`);
           continue;
         }
         const fix =
@@ -145,7 +145,7 @@ export function diagnose(app: App, env: Readonly<Record<string, string>>, pick: 
       const fix = kind.use === 'default-return' ? `\`bridge app default-return ${url}\` (register it first as a sign-in return).` : `\`bridge app address add ${url} --use ${kind.use}\`.`;
       if (when !== undefined) {
         // A conditional address missing from the app is never an error: the project may not use what it is for.
-        notes.push(`${pick.package} uses ${url} as the app's ${use} address only for ${when === 'server-rendering' ? 'server-side rendering' : when}; the app does not have it registered. If the project uses it: ${fix}`);
+        notes.push(`${pick.package} uses ${url} as the app's ${use} address only ${whenText(when)}; the app does not have it registered. If the project uses it: ${fix}`);
         continue;
       }
       differences.push({ code: kind.code, severity: use === 'emailLinks' || use === 'defaultReturn' ? 'warning' : 'error', found: url, message: `${pick.package} uses ${url} as the app's ${use} address, and the app does not have it registered for that.`, fix: `Register it: ${fix}` });

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.20] - 2026-12-17
+
+### Changed
+
+- `bridge doctor` reads an about.json `when` on a setting or address as one condition or a list of them (needed if any applies), as free text, and says it as "needed when: server endpoints or server rendering". A missing conditional setting or address is still a note, never an error (TBP-1348).
+
 ## [1.0.0-alpha.19] - 2026-12-17
 
 ### Changed
