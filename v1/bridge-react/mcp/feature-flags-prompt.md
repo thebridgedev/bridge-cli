@@ -37,7 +37,7 @@ const rules = [
 
 - The first rule whose `match` fits decides. `match` is an exact path, a path with `*` (any run of characters), or a `RegExp`.
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: `auth.afterSignIn` when signed in, else sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public: CLI `bridge flag update <key> --public`. The MCP server has no tool for this yet; with the MCP server alone, ask the developer to run that one command.
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public: MCP `update_feature_flag` with `public: true`, or CLI `bridge flag update <key> --public`. A new flag can be made public as it is created: `create_feature_flag` with `public: true`, or `bridge flag create <key> --public`.
 - The guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 - Keep the array outside the component (or memoise it).
@@ -109,7 +109,7 @@ Who should get the feature (everyone, a share, a plan, a privilege, named people
 
 | | MCP | CLI 1.0 |
 |---|---|---|
-| Create, with a rule | `create_feature_flag` (`key`, `valueType`, `state: "on-with-rule"`, `rule`) | `bridge flag create <key> --when "<attribute> <operator> <value>"` |
+| Create, with a rule | `create_feature_flag` (`key`, `valueType`, `state: "on-with-rule"`, `rule`; `public: true` for visitors) | `bridge flag create <key> --when "<attribute> <operator> <value>"` (`--public` for visitors) |
 | Read | `get_flag`, `list_feature_flags` | `bridge flag get <key>`, `bridge flag list` |
 | Change the rule | `update_feature_flag` | `bridge flag rule add <key> --when "…"`, `bridge flag rule set <key> --rule-file rule.json`, `bridge flag rule clear <key>` |
 | On, off, back | `toggle_feature_flag` | `bridge flag on <key>`, `bridge flag off <key>` (the kill switch, keeps the rule), `bridge flag restore <key>` |
@@ -135,4 +135,4 @@ The facts a rule may read, from the token and Billing:
 
 - It never turns on: its state and rule (CLI `bridge flag get <key>`, MCP `get_flag`), and what the rule gives for the person's facts (CLI `bridge flag eval <key> --context '…'`, MCP `evaluate_feature_flag`).
 - On for some and not others: the rule reads something the person lacks, such as a privilege or a plan feature.
-- A signed-out visitor never sees it: the flag is not public (`bridge flag update <key> --public`, as above).
+- A signed-out visitor never sees it: the flag is not public (MCP `update_feature_flag` with `public: true`, CLI `bridge flag update <key> --public`).
