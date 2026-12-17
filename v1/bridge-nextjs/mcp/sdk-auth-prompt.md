@@ -54,7 +54,7 @@ export default function Auth() {
 
 Bridge's emails link to the email-links address with the token in the fragment (`https://app.example.com/auth#bridge=verify-email&token=…`); `<BridgeBootstrap>` sends the browser to the matching page, which takes the token and clears it from the address bar. The sign-in pages are always open, whatever the rules say; the proxy lets them through.
 
-Where people land: `auth={{ afterSignIn: '/dashboard' }}` on `<BridgeBootstrap>` (default `/`) when there is no page to return to; `afterSignOut` (default the app's sign-out address in Bridge, else the sign-in page). The page to return to travels in `?redirectUri=`.
+Where people land: `auth={{ afterSignIn: '/dashboard' }}` on `<BridgeBootstrap>` (default `/`) when there is no page to return to; `afterSignOut` (default the sign-in page), such as `auth={{ afterSignOut: '/goodbye' }}`. The page to return to travels in `?redirectUri=`.
 
 ## Match the app's design, always
 

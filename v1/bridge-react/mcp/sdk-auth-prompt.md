@@ -14,7 +14,6 @@ Each with the MCP server or the CLI 1.0:
 - **The default sign-in return.** Finishing a sign-up, an invite or a passkey link signs the person in through it, and without one Bridge refuses the last step (`redirect_uri is required: the app has no default sign-in return`). CLI: `bridge app address add <origin>/auth/callback --use sign-in-return`, then `bridge app default-return <origin>/auth/callback`. MCP: `update_app` with `defaultCallbackUri`.
 - **Sign-in methods** are the developer's choice: ask which they want before changing any. CLI: `bridge auth methods list`, then `bridge auth methods enable <method>` / `disable <method>` with `password`, `magicLink` or `passkeys`; `bridge auth config` shows the current setup. MCP: `get_auth_config`, `update_auth_methods`. Bridge refuses to switch off the last one.
 - **Passkeys** need every page address people sign in from registered as a `browser-origin`.
-- **Where people land after signing out** (optional): an address with the `sign-out` use (CLI `bridge app address add <url> --use sign-out`; no MCP tool sets it, so with the MCP server alone leave it out, or use `auth={{ afterSignOut: '/goodbye' }}` on `<BridgeBootstrap>`). Without one they land on the sign-in page.
 
 The forms show exactly the methods the app's sign-in options list, so changing a method needs no code change.
 
@@ -53,7 +52,7 @@ inside `<BridgeBootstrap>`, with the rest of the app's routes.
 
 Bridge's emails link to the email-links address with the token in the fragment (`https://app.example.com/auth#bridge=verify-email&token=…`); `<BridgeBootstrap>` sends the browser to the matching page, which takes the token and clears it from the address bar. Move the pages with `auth={{ base: '/account' }}` and the route to `/account/*`; register `<origin>/account` as the email-links address and `<origin>/account/callback` as the default return then.
 
-Where people land: `auth={{ afterSignIn: '/dashboard' }}` (default `/`) when there is no page to return to, `afterSignOut` (default the app's sign-out address, else the sign-in page). The page to return to travels in `?redirectUri=` (`returnToParam`).
+Where people land: `auth={{ afterSignIn: '/dashboard' }}` (default `/`) when there is no page to return to, `afterSignOut` (default the sign-in page), such as `auth={{ afterSignOut: '/goodbye' }}`. The page to return to travels in `?redirectUri=` (`returnToParam`).
 
 ## Match the app's design, always
 

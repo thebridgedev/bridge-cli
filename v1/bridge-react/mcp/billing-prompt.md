@@ -99,6 +99,7 @@ A page is a route rule `{ match: '/analytics', featureFlag: 'analytics', redirec
 The React app runs in the browser; the API endpoint that creates the thing holds one unit first, and answers `402` with Bridge's body over the limit. That server holds the app key, saved with a one-time code (MCP `create_integration_key_code`, CLI `bridge key code`, then the command they return), never through you.
 
 - **NestJS**: `@RequireQuota('tickets')` on the handler (`bridge guide nestjs billing`).
+- **Express**: `@nebulr-group/bridge-express@alpha` (`bridge guide express`).
 - **Any other JavaScript server**: `server.usage.hold(actor, 'tickets')` before saving, `hold.confirm()` after, `hold.giveBack()` if the save failed, and `quotaExceededBody(error)` as the `402` body when `isLimitReached(error)` (`bridge guide javascript server`, "Plan limits and usage").
 
 Hold every metric a plan limits or prices, on every path that creates the thing.

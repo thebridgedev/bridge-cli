@@ -14,7 +14,7 @@ Every step below can be done with the Bridge MCP server or with the Bridge CLI 1
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, a held unit on the server), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-In React: a piece of UI is `<FeatureFlag flagKey="…">`; a page is a route rule `{ match: '/admin', featureFlag: 'admin-area', redirectTo: '/' }`; a nav link is the same `<FeatureFlag>` around the link. The browser shows or hides; the app's API enforces the same flag on every call with a backend package (`bridge guide nestjs`, or `bridge guide javascript server` for any other JavaScript server).
+In React: a piece of UI is `<FeatureFlag flagKey="…">`; a page is a route rule `{ match: '/admin', featureFlag: 'admin-area', redirectTo: '/' }`; a nav link is the same `<FeatureFlag>` around the link. The browser shows or hides; the app's API enforces the same flag on every call with a backend package (`bridge guide nestjs`, `bridge guide express`, or `bridge guide javascript server` for any other JavaScript server).
 
 ## 1. Install (1.0 is in alpha)
 
@@ -54,7 +54,13 @@ VITE_BRIDGE_ISSUER=https://…/identity-access/apps/<app id>
 
 ## 3. Wrap the app, and mount the sign-in pages
 
-React Router shown; TanStack Router and Wouter give the same `location` and `navigate` shapes, and with no router Bridge moves the browser's history itself.
+React Router shown; TanStack Router and Wouter give the same `location` and `navigate` shapes. An app that has no router yet (a fresh Vite app) adds React Router 7 first:
+
+```bash
+npm install react-router@7
+```
+
+Without any router, leave out `location` and `navigate` and render `<BridgeAuthRoutes />` whenever the address is under `/auth`: Bridge then moves the browser's history itself, and `<BridgeAuthRoutes />` draws the page for the address it is on.
 
 ```tsx
 // src/main.tsx
@@ -136,7 +142,7 @@ import { bridgeFetch } from '@nebulr-group/bridge-react';
 const res = await bridgeFetch('/api/projects', { method: 'POST', body: JSON.stringify(input) });
 ```
 
-The server side of that call checks the token: a NestJS backend with `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`), or any other JavaScript server with `@nebulr-group/bridge-auth-core@alpha` (`bridge guide javascript server`). That server, not the React app, holds the app key.
+The server side of that call checks the token: a NestJS backend with `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`), an Express backend with `@nebulr-group/bridge-express@alpha` (`bridge guide express`), or any other JavaScript server with `@nebulr-group/bridge-auth-core@alpha` (`bridge guide javascript server`). That server, not the React app, holds the app key.
 
 ## 5. The look
 

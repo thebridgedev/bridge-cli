@@ -87,6 +87,7 @@ Outside a component, `flag(key, fallback)` is the same as a store (`subscribe`).
 The React app runs in the browser, so the API it calls enforces the flag. The browser calls it with `bridgeFetch`, which carries the token.
 
 - **NestJS**: `@RequireFlag('reports')` on the handler, from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).
+- **Express**: `@nebulr-group/bridge-express@alpha` (`bridge guide express`).
 - **Any other JavaScript server**: `await server.require(request, { featureFlag: 'reports' })` from `@nebulr-group/bridge-auth-core/server` (`bridge guide javascript server`).
 
 Without a caller the server answers `401`; while the flag is off for them `403`, or `402` when the plan is why.
