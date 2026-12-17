@@ -1,0 +1,23 @@
+{
+  "package": "@nebulr-group/bridge-nextjs",
+  "line": 1,
+  "tag": "alpha",
+  "settings": [
+    { "name": "NEXT_PUBLIC_BRIDGE_ISSUER", "where": "browser", "secret": false, "value": "issuer" },
+    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save" },
+    { "name": "BRIDGE_SESSION_SECRET", "where": "server", "secret": true, "value": "generate" }
+  ],
+  "addresses": {
+    "origin": "{appUrl}",
+    "signInReturn": "{appUrl}/auth/session/callback",
+    "emailLinks": "{appUrl}/auth"
+  },
+  "topics": ["integration", "sdk-auth", "feature-flags", "billing", "team", "branding"],
+  "minVersion": {
+    "integration": "1.0.0-alpha.2",
+    "sdk-auth": "1.0.0-alpha.2",
+    "feature-flags": "1.0.0-alpha.1",
+    "billing": "1.0.0-alpha.1",
+    "team": "1.0.0-alpha.1"
+  }
+}

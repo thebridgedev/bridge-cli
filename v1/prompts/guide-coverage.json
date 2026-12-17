@@ -28,11 +28,25 @@
     "javascript": [
       "integration",
       "server"
+    ],
+    "nextjs": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
+    ],
+    "react": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
     ]
   },
   "noPluginYet": [
-    "react",
-    "nextjs",
     "angular",
     "express"
   ]
