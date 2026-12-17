@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.16] - 2026-12-17
+
+### Added
+
+- **`bridge key code [--name <name>]` and `bridge key save --code <code> [--file <path>] [--replace] [--dir <path>]`: an app key into the project without anyone seeing it.** `key code` asks Bridge for a one-time code (it works once, for 5 minutes, and needs a recent sign-in) and answers `{ code, expiresInSeconds, command, instruction }`, the same answer the MCP tool `create_integration_key_code` gives an assistant. `command` is the exact command to run in the project's root folder: `npx @nebulr-group/bridge-cli@<exact version> key save --code <code> --server <bridge>`. `key save` swaps the code for an app key, which Bridge makes only then, with what a working integration needs (Bridge decides; nothing app-wide or admin), and writes it as `BRIDGE_APP_KEY` into the framework's env file: `.env.local` for Next.js, `.env` for SvelteKit, NestJS and Express, or `--file`. The file is written readable only by its owner (0600) and added to `.gitignore` when git would not ignore it (the command says so). A file git tracks, a symlink, a file outside the project and a different key already in the file (without `--replace`) are refused before the code is spent, so the code still works. It prints only `saved`; the key is never in its output or its errors. A code used a second time is refused, and Bridge revokes the key the first use made. The key shows in the key list as saved by the CLI. Needs a Bridge server with the key code routes.
+
 ## [1.0.0-alpha.15] - 2026-12-10
 
 ### Changed

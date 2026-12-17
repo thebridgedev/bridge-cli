@@ -93,6 +93,10 @@ export const ROUTES = {
   keysList: r('GET', 'identity-access', '/apps/{appId}/keys', 'person'),
   keysCreate: r('POST', 'identity-access', '/apps/{appId}/keys', 'person'),
   keysRevoke: r('DELETE', 'identity-access', '/apps/{appId}/keys/{keyId}', 'person'),
+  // A one-time code for an app key, and the CLI swapping it for the key it writes into the project: the key
+  // never passes through whoever asked for the code. Redeeming takes no credential: the code is the secret.
+  keyCodesCreate: r('POST', 'identity-access', '/apps/{appId}/key-codes', 'person'),
+  keyCodesRedeem: r('POST', 'identity-access', '/apps/{appId}/key-codes/redeem', 'none'),
 
   // Billing: plans, products, metrics, taxes, settings, the payment connection.
   plansList: r('GET', 'billing', '/apps/{appId}/plans', 'person'),

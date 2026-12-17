@@ -1,5 +1,11 @@
 import { InvalidArgumentError, type Command } from 'commander';
-import { keys } from '../api/keys.js';
+import { resolve } from 'node:path';
+import { appOfKey, appOfKeyCode, KEY_CODE_INSTRUCTION, keys } from '../api/keys.js';
+import { CliError } from '../core/errors.js';
+import { call } from '../core/http.js';
+import { ROUTES } from '../core/routes.js';
+import { fillPath } from '../core/urls.js';
+import { planSave, writeKey } from '../setup/key-save.js';
 import { action, collect, type Deps } from './context.js';
 
 /** What the app's server does with its key, and the privilege each needs: shown on `bridge key create --help`. */
@@ -58,6 +64,60 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
       action(deps, async (ctx) => {
         const { c, appId } = await ctx.forApp();
         ctx.io.result(await keys.privileges(c, appId));
+      }),
+    );
+
+  key
+    .command('code')
+    .description('A one-time code for an app key, with the command that saves the key into the project: the same answer the MCP tool create_integration_key_code gives an assistant. The code works once, for 5 minutes; the key is made only when `bridge key save` redeems it, and holds what a working integration needs, decided by Bridge. Needs a recent sign-in')
+    .option('--name <name>', 'What the key is called in the key list (default "Saved by the CLI")')
+    .action(
+      action(deps, async (ctx, opts: { name?: string }) => {
+        const { c, appId } = await ctx.forApp();
+        const issued = await keys.code(c, appId, opts.name);
+        ctx.io.result({ code: issued.code, expiresInSeconds: issued.expiresInSeconds, command: issued.command, instruction: KEY_CODE_INSTRUCTION });
+      }),
+    );
+
+  key
+    .command('save')
+    .description('Swap a one-time code (from `bridge key code` or the MCP tool create_integration_key_code) for an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise. The file is written readable only by you (0600), added to .gitignore if git would not ignore it, and refused if git tracks it. Prints only "saved": never the key')
+    .requiredOption('--code <code>', 'The one-time code')
+    .option('--file <path>', 'The env file to write, in the project (default: .env.local for Next.js, .env otherwise)')
+    .option('--replace', 'Replace a different BRIDGE_APP_KEY already in the file')
+    .option('--dir <path>', 'The project\'s root folder (default: here)')
+    .action(
+      action(deps, async (ctx, opts: { code: string; file?: string; replace?: boolean; dir?: string }) => {
+        const appId = appOfKeyCode(opts.code);
+        if (appId === null) throw new CliError('invalid', 'That is not a key code. Ask for a new one: `bridge key code`, or the MCP tool create_integration_key_code.');
+        // Everything that could refuse is checked before the code is spent: a refusal leaves the code usable and no key made.
+        const plan = await planSave(resolve(opts.dir ?? '.'), opts.file);
+        if (plan.hasKey && opts.replace !== true) {
+          throw new CliError('conflict', `${plan.name} already has a BRIDGE_APP_KEY. Nothing was saved, and the code still works.`, {
+            hint: 'To replace it, run the same command with --replace.',
+          });
+        }
+        // No credential: the code is the secret. No banner either, so the command prints only "saved".
+        const discovery = await ctx.discovery();
+        const route = ROUTES.keyCodesRedeem;
+        const answer = await call<{ key?: unknown }>(ctx.deps.fetch, {
+          method: route.method,
+          url: discovery.bases[route.service] + fillPath(route.path, { appId }),
+          headers: {},
+          body: { code: opts.code.trim() },
+        }).catch((error: unknown) => {
+          // Bridge's refusal says nothing about why (used, expired or unknown); the CLI says what to do, and keeps no body.
+          if (!(error instanceof CliError) || error.kind === 'network' || error.kind === 'rate-limited' || error.kind === 'unavailable') throw error;
+          throw new CliError(error.kind === 'invalid' ? 'invalid' : error.kind, 'This code cannot be used: it was used, it expired, or it is not one Bridge gave. Nothing was saved.', {
+            ...(error.status === undefined ? {} : { status: error.status }),
+            hint: 'Ask for a new code: `bridge key code`, or the MCP tool create_integration_key_code. A code works once, for 5 minutes.',
+          });
+        });
+        const key = answer.body?.key;
+        if (typeof key !== 'string' || appOfKey(key) !== appId) throw new CliError('misconfigured', 'Bridge did not answer with a key for this app. Nothing was saved; ask for a new code.');
+        const { gitignoreAdded } = await writeKey(plan, key);
+        if (gitignoreAdded) ctx.io.info(`Added ${plan.name} to .gitignore.`);
+        ctx.io.text('saved');
       }),
     );
 

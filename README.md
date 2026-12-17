@@ -128,6 +128,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `app mode [development\|production]` | Show the mode and what production keeps on, or switch it (`--yes` confirms; production needs its rules to hold) |
 | `app traffic-limit set <appId> <perMinute>` · `clear <appId>` · `list --workspace <id>` | Bridge's operators only: an app's own traffic limit in requests per minute for the whole app, instead of its plan's (the usage cap `requests.per_minute` on the Bridge plan of the workspace that owns the app, else 2,000). Anyone else is told it is for Bridge's operators |
 | `key list` · `create` · `revoke` | App keys, for your server |
+| `key code` · `key save --code <code>` | A one-time code (5 minutes, works once) and the command that swaps it for an app key and writes it into the project's env file as `BRIDGE_APP_KEY` (`.env.local` for Next.js, `.env` otherwise; 0600; added to `.gitignore`; a file git tracks is refused; `--replace` to replace a different key). It prints only `saved`, never the key: what an AI assistant runs |
 | `plan list` · `get` · `create` · `update` · `apply` · `archive` · `delete` | Plans as one document; `apply <file>` creates or replaces one from JSON |
 | `plan price` · `usage-price` · `feature` · `limit` (`set`/`add`, `remove`) | Change one entry of a plan |
 | `product` · `metric` · `tax` · `billing settings` | Add-ons, what you count, tax rates, billing settings |
@@ -200,7 +201,7 @@ Exit codes: `0` done, `1` refused or failed, `2` Bridge could not be reached or 
 - The browser is opened with no shell: the address is one argument to `open`, `xdg-open`, or `rundll32 url.dll,FileProtocolHandler` on Windows.
 - Browser sign-in listens on `127.0.0.1` only, on a port the system picks, checks the `state` it sent, requires the issuer to name itself on the callback (`iss`, RFC 9207), and uses PKCE (S256).
 - The session and settings files are written with no symlink followed: to a new 0600 file in a 0700 directory you own, then renamed into place.
-- The CLI never makes an app key behind your back: `bridge key create` is the only command that makes one, and it shows the secret once.
+- The CLI never makes an app key behind your back: `bridge key create` makes one and shows the secret once; `bridge key save` swaps a one-time code someone signed in asked for (`bridge key code`, or the MCP) for a key and writes it into the project's env file without printing it. No other command makes one.
 - Passwords and Stripe keys are read without echo or from stdin, never from arguments, and never kept.
 
 ## Use it from code

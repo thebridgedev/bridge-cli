@@ -109,6 +109,10 @@ export function createFakeBridge() {
   /** Bridge's operators' workspace (TBP-86): its Members holding apps:suspend change any app's traffic limit; anyone else gets 404. */
   let operatorsWorkspace: string | null = null;
   const keys = new Map<string, { id: string; app: string; name: string; privileges: string[]; secret: string; revoked: boolean; expiresInDays?: number }>();
+  /** One-time key codes (TBP-1350), by code: made by `key code`, swapped once for a key by `key save`. */
+  const keyCodes = new Map<string, { app: string; name: string; expiresAt: number; used: boolean; key: string | null }>();
+  /** What a key made from a code holds: Bridge decides it, never the caller. */
+  const KEY_CODE_PRIVILEGES = ['billing.usage:write', 'flags.discoveries:write', 'billing:read'];
   const plans = new Map<string, Map<string, Json>>();
   const products = new Map<string, Map<string, Json>>();
   const metrics = new Map<string, Map<string, Json>>();
@@ -390,6 +394,24 @@ export function createFakeBridge() {
     if (method === 'POST' && path === `${ia}/sign-in-requests`) return startRequest(input);
     if (method === 'POST' && path === `${ia}/token`) return token(input);
     if (method === 'POST' && path === `${ia}/device-authorization`) return deviceAuthorization(input);
+    // Redeeming a one-time key code (TBP-1350): no credential, the code is the secret. A second try refuses and revokes the key.
+    const redeemAt = /^\/v2\/identity-access\/apps\/([^/]+)\/key-codes\/redeem$/.exec(path);
+    if (method === 'POST' && redeemAt !== null) {
+      const refused = () => json(400, { error: 'invalid_code', error_description: 'This code cannot be used. Ask for a new one.' });
+      const found = keyCodes.get(String(input['code']));
+      if (found === undefined || found.app !== redeemAt[1]) return refused();
+      if (found.used) {
+        const made = found.key === null ? undefined : keys.get(found.key);
+        if (made !== undefined) made.revoked = true;
+        return refused();
+      }
+      if (found.expiresAt <= clock) return refused();
+      found.used = true;
+      const made = { id: id('key'), app: found.app, name: found.name, privileges: [...KEY_CODE_PRIVILEGES], secret: secret(), revoked: false };
+      keys.set(made.id, made);
+      found.key = made.id;
+      return json(201, { id: made.id, name: made.name, privileges: made.privileges, expiresAt: new Date(clock + 90 * 86_400_000).toISOString(), key: `bk.${found.app}.${made.id}.${made.secret}` });
+    }
     if (method === 'POST' && path === `${ia}/revoke`) {
       const found = refreshTokens.get(String(input['token']));
       if (found) {
@@ -774,6 +796,11 @@ export function createFakeBridge() {
         found['email'] = next;
         return json(200, { email: next });
       }
+      if (rest === '/key-codes' && method === 'POST') {
+        const code = `bkc.${appId}.${b64url(randomBytes(32))}`;
+        keyCodes.set(code, { app: appId, name: typeof input['name'] === 'string' ? input['name'] : 'Saved by the CLI', expiresAt: clock + 300_000, used: false, key: null });
+        return json(201, { code, expiresInSeconds: 300, command: `npx @nebulr-group/bridge-cli@1.0.0-alpha.16 key save --code ${code} --server ${BASE}` });
+      }
       if (rest === '/keys' && method === 'GET') return json(200, [...keys.values()].filter((k) => k.app === appId && !k.revoked).map(({ secret: _s, app: _a, ...view }) => ({ ...view, kind: 'app_key' })));
       if (rest === '/keys' && method === 'POST') {
         const made = { id: id('key'), app: appId, name: String(input['name']), privileges: (input['privileges'] as string[]) ?? [], secret: secret(), revoked: false, ...(typeof input['expiresInDays'] === 'number' ? { expiresInDays: input['expiresInDays'] } : {}) };
@@ -1156,6 +1183,7 @@ export function createFakeBridge() {
     keys,
     /** Every request that made an app key: `POST /v2/identity-access/apps/{appId}/keys`. */
     keyMints: () => requests.filter((r) => r.method === 'POST' && /^\/v2\/identity-access\/apps\/[^/]+\/keys$/.test(r.path)),
+    keyCodes,
     apps,
     sessions,
     holders,
