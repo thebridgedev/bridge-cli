@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { CliError } from '../core/errors.js';
 import { call } from '../core/http.js';
+import { CURRENT_TAG, DEFAULT_REGISTRY, folderOf, GUIDE_FRAMEWORKS, installedVersion, isGuideFramework, newestVersion, npmNameOf, olderThan, parseAbout, pickLine, type About, type GuideFramework, type LinePick } from '../core/guide-lines.js';
 import { action, type Context, type Deps } from './context.js';
 
 /**
@@ -11,9 +12,12 @@ import { action, type Context, type Deps } from './context.js';
  * `add-feature-flag`, `add-teams`, `go-live`, `verify-setup`, `whats-wrong`) the same instructions the assistant's
  * commands give, from a terminal.
  *
- * This is CLI 1.0, for the new Bridge: it reads the 1.0 guides (`v1/`) and never the 0.x text on `main` (CLI 0.x keeps
- * reading that). A framework with no 1.0 plugin gets a plain note instead of its 0.x guide. There is no local copy:
- * without the network, Bridge itself cannot be used either, and the CLI says plainly that the guides could not be reached.
+ * A framework's guide is the one of the project's version line, picked as Bridge's MCP server picks it: the
+ * installed package's major (from the project's package.json), else the line npm's `alpha` tag points to. Each line's
+ * package folder has an about.json that says the topics it has and the version a topic needs; which packages exist comes
+ * from there and from npm, never from a list here. The frozen 0.x line keeps its guides in each plugin's repository on
+ * `main`. There is no local copy: without the network, Bridge itself cannot be used either, and the CLI says plainly that
+ * the guides could not be reached.
  */
 
 const DEFAULT_BASE = 'https://raw.githubusercontent.com/thebridgedev';
@@ -22,18 +26,13 @@ const baseOf = (ctx: Context): string => {
   const given = ctx.deps.env['BRIDGE_GUIDES_BASE_URL']?.trim();
   return given === undefined || given === '' ? DEFAULT_BASE : given.replace(/\/+$/, '');
 };
-/** The guides of the 1.0 line: the `guides` branch of the bridge-cli repository, folder `v1`. */
+/** The shared guides (`prompts/`): the 1.0 line's, the `guides` branch of the bridge-cli repository, folder `v1`. */
 export const GUIDES = 'bridge-cli/guides/v1';
 const guideUrl = (ctx: Context, path: string): string => `${baseOf(ctx)}/${GUIDES}/${path}`;
-/** The frameworks with a 1.0 plugin, and their folder in the guides. `javascript` is auth-core, for any other JavaScript app. */
-const FRAMEWORKS: Record<string, string> = {
-  svelte: 'bridge-svelte',
-  nestjs: 'bridge-nestjs',
-  javascript: 'auth-core',
-};
-/** The frameworks Bridge has a 0.x plugin for and no 1.0 plugin yet. */
-const NOT_YET: readonly string[] = ['react', 'angular', 'nextjs', 'express'];
-const ALL_FRAMEWORKS = [...Object.keys(FRAMEWORKS), ...NOT_YET];
+/** A file of a framework's package on a line: `bridge-cli/guides/v<line>/<folder>/`, or the plugin's own `main` for the frozen 0.x line. */
+const lineUrl = (ctx: Context, pick: LinePick, path: string): string =>
+  pick.line === 0 && pick.framework !== 'javascript' ? `${baseOf(ctx)}/${folderOf(pick.framework)}/main/${path}` : `${baseOf(ctx)}/bridge-cli/guides/v${String(Math.max(pick.line, 1))}/${folderOf(pick.framework)}/${path}`;
+const ALL_FRAMEWORKS: readonly string[] = GUIDE_FRAMEWORKS;
 /** A feature a framework has a guide for, and the files that may hold it, in order. */
 const FEATURES: Record<string, readonly string[]> = {
   integration: ['mcp/integration-prompt.md'],
@@ -60,23 +59,6 @@ const DECISIONS = ['login', 'teams', 'roles', 'payments', 'feature-control', 'lo
 /** The master that stands in for a decision guide not written yet. */
 const STAND_IN: Record<string, string | undefined> = { login: 'master', payments: 'billing-master', 'feature-control': 'flags-master' };
 
-/** What a framework with no 1.0 plugin gets instead of its 0.x guide. */
-export function noPluginYet(framework: string): string {
-  return [
-    `# ${framework} has no 1.0 plugin yet`,
-    '',
-    `The new Bridge works with the 1.0 plugins only, and there is no 1.0 plugin for ${framework} yet. Its 0.x plugin talks to the old Bridge and does not work here, so this guide is not given: tell the developer before building on it.`,
-    '',
-    'What to use instead:',
-    '',
-    '- **Any JavaScript app:** `@nebulr-group/bridge-auth-core@alpha`, `createBridge({ issuer })` in the browser and `createBridgeServer({ issuer, appKey })` on a server. `bridge guide javascript` and `bridge guide javascript server` are its guides.',
-    '- **SvelteKit:** `bridge guide svelte`. **NestJS:** `bridge guide nestjs`.',
-  ].join('\n');
-}
-
-/** The verify rule: what any assistant can check from a terminal, and what needs a browser. */
-const VERIFY_INTRO = 'Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.';
-
 interface Journey {
   readonly name: string;
   readonly decision: (typeof DECISIONS)[number] | null;
@@ -94,7 +76,7 @@ const JOURNEYS: readonly Journey[] = [
       "Sign-in happens inside the app, on its own `/auth` pages, styled to match it. Install the 1.0 plugin from the `alpha` tag; its one setting is the app's issuer.",
       "Hook the project up: `bridge app setup --url <dev address>` writes the issuer into `.env` and adds the address as a browser origin and `<address>/auth` as the email-links address. Production addresses: `bridge app address add <url> --use browser-origin` and `bridge app address add <url>/auth --use email-links`.",
       'Ask the developer which sign-in methods they want (password, magic link, passkeys, Google, LinkedIn, Microsoft, GitHub, Facebook, Apple) before changing any: `bridge auth methods enable|disable <method>`. A social provider needs its client ID and secret first, and they never go through you: never ask for them, and never run `bridge auth providers set` or `setup_social_provider` with them. Ask the developer to paste them into the dashboard (Authentication > Login, the provider\'s card) or to run `bridge auth providers set <provider> --client-id <id> --client-secret <secret> --enable` in their own terminal; either shows the return address to register with the provider, and `bridge auth providers list` shows it too. In that command Microsoft also takes `--who-can-sign-in any|work|personal|directory`; in the Entra admin center the redirect URI is platform Web and the secret is its Value, not its ID. Apple takes `--client-id <Services ID> --team-id <id> --key-id <id> --private-key-file <AuthKey.p8>` instead of a secret, and the developer registers the app sender in Apple\'s Sign in with Apple for Email Communication. The developer then clicks Test in the provider\'s dashboard panel. Password rules are presets or custom rules (`bridge auth password-policy --preset recommended`); token lifetimes are `bridge auth token-lifetime`.',
-      'Prove it works by asking the developer to sign up and sign in themselves in the running app (sign-up, the email link, sign-in, sign-out). If a step fails, `bridge event auth-attempts --user <their email>` names the reason and the fix.',
+      'When it is built, tell the developer where to sign up and sign in (`/auth/signup`, then the email link). If they report a step failing, `bridge event auth-attempts --user <their email>` names the reason and the fix.',
     ],
   },
   {
@@ -105,10 +87,6 @@ const JOURNEYS: readonly Journey[] = [
       'Goal: a customer can pick a paid plan and pay for it.',
       'Plan names, prices, trials and limits are product decisions: ask the developer, then `bridge plan create <key> --name <name> --price "<amount> <CURRENCY>/<interval>" --trial-days <n>` (or `--no-trial`).',
       'Check payments with `bridge stripe status`; `bridge stripe connect` connects Stripe in test mode.',
-      'Verify. ' + VERIFY_INTRO,
-      'Terminal checks: the project builds; `npx @nebulr-group/bridge-cli@alpha check gates` is clean; `bridge plan list` shows the plans, prices, trials, features and limits the developer confirmed; `bridge stripe status` says Stripe is connected; with a backend, a call to the counted handler at the limit is refused with 402.',
-      'Browser checks: 1. the plan page shows the plans, a plan with a monthly and a yearly price as one card; 2. choosing the free plan changes the plan at once; 3. a paid plan opens Stripe Checkout; 4. a test payment returns to the plan page on the new plan, and a cancelled one returns too; 5. a workspace with no plan lands on the plan page (the paywall).',
-      'When a check was not run, the summary starts with "Heads up: not verified in a browser" and names the checks, instead of the success banner.',
     ],
   },
   {
@@ -119,10 +97,6 @@ const JOURNEYS: readonly Journey[] = [
       'Goal: a feature in the app is controlled by a Bridge flag.',
       "Who should see the feature (everyone, a share, a plan, named workspaces) is the developer's call: ask, then `bridge flag create <key> --when \"<attribute> <operator> <value>\"`.",
       'Read the flag in the app with the SDK surface the guide names, never by hand against SDK internals.',
-      'Verify. ' + VERIFY_INTRO,
-      'Terminal checks: the project builds; `npx @nebulr-group/bridge-cli@alpha check gates` is clean; `bridge flag get <key>` shows the rule the developer asked for; `bridge flag eval <key> --context <json>` gives the on value for someone it should match and the off value for someone it should not; with a backend, the gated endpoint answers 403 or 402 for a caller the flag is off for.',
-      'Browser checks: 1. signed in as someone the flag is on for, the gated page, link or button shows; 2. as someone it is off for, it is hidden, and a gated page sends them away; 3. switching the flag off with `bridge flag off <key>` hides it within seconds, without a reload.',
-      'When a check was not run, the summary starts with "Heads up: not verified in a browser" and names the checks, instead of the success banner.',
     ],
   },
   {
@@ -151,9 +125,9 @@ const JOURNEYS: readonly Journey[] = [
     feature: null,
     steps: [
       'Goal: evidence that sign-in works end to end, not an opinion.',
-      VERIFY_INTRO,
-      "Terminal checks: 1. `bridge doctor` compares the project's Bridge settings with the app and names every difference with its fix; fix each. 2. `bridge app address list` has the app's browser origin and email-links address. 3. `bridge setup status` for the readiness checklist. 4. `npx @nebulr-group/bridge-cli@alpha check gates` is clean.",
-      'Browser checks, which are the developer\'s own: 1. sign up in the running app; 2. open the email link; 3. sign in; 4. sign out. If a step fails, `bridge event auth-attempts --user <their email>` gives the reason and the fix.',
+      "1. `bridge doctor` compares the project's Bridge settings with the app and names every difference with its fix; fix each.",
+      "2. `bridge app address list` shows the app's browser origin and email-links address; `bridge setup status` the readiness checklist.",
+      '3. Ask the developer to sign up and sign in themselves in the running app (sign-up, the email link, sign-in, sign-out). If a step fails, `bridge event auth-attempts --user <their email>` gives the reason and the fix.',
     ],
   },
   {
@@ -168,7 +142,8 @@ const QUESTIONS = "Product questions (what to charge, who may do what, what a pl
 
 async function read(ctx: Context, url: string): Promise<string | null> {
   try {
-    return String((await call<string>(ctx.deps.fetch, { method: 'GET', url, headers: { accept: 'text/plain' } })).body);
+    const body: unknown = (await call<unknown>(ctx.deps.fetch, { method: 'GET', url, headers: { accept: 'text/plain' } })).body;
+    return typeof body === 'string' ? body : JSON.stringify(body);
   } catch (error) {
     if (error instanceof CliError && error.kind === 'not-found') return null;
     const hint = "The guides are read live from Bridge's public guides (https://github.com/thebridgedev/bridge-cli/tree/guides), so they need the network, as Bridge itself does. Retry when you are online.";
@@ -179,17 +154,67 @@ async function read(ctx: Context, url: string): Promise<string | null> {
   }
 }
 
-/** A framework's guide from its 1.0 line, the no-plugin note for a framework without one, or null when it has no such guide. */
-async function frameworkGuide(ctx: Context, framework: string, feature: string): Promise<string | null> {
-  if (NOT_YET.includes(framework)) return noPluginYet(framework);
-  const repo = FRAMEWORKS[framework];
-  if (repo === undefined) throw new CliError('invalid', `${framework} is not a framework Bridge has a plugin for: ${ALL_FRAMEWORKS.join(', ')}.`);
-  for (const path of FEATURES[feature] ?? []) {
-    const found = await read(ctx, guideUrl(ctx, `${repo}/${path}`));
-    if (found !== null) return found;
-  }
-  return null;
+/** Where a framework guide command looks for the project, and the version it was told. */
+interface ProjectOptions {
+  readonly project?: string;
+  readonly installed?: string;
+  /** The line a fresh project gets, whatever the current folder has installed. */
+  readonly fresh?: boolean;
 }
+
+/** A framework's guide, with the line it is for. */
+interface FrameworkGuide {
+  readonly text: string | null;
+  readonly pick: LinePick;
+}
+
+/** The about.json of a line of a framework's package, or null when there is none. */
+async function readAbout(ctx: Context, framework: GuideFramework, line: number): Promise<About | null> {
+  const text = await read(ctx, `${baseOf(ctx)}/bridge-cli/guides/v${String(line)}/${folderOf(framework)}/about.json`);
+  return text === null ? null : parseAbout(text);
+}
+
+/** The line of a framework's package for the project: its installed version (`--installed`, else package.json), else npm's current tag. */
+async function lineFor(ctx: Context, framework: GuideFramework, options: ProjectOptions): Promise<LinePick> {
+  const installed = options.fresh === true ? null : options.installed?.trim() || (await installedVersion(options.project ?? process.cwd(), npmNameOf(framework)));
+  const registry = ctx.deps.updates?.registry ?? DEFAULT_REGISTRY;
+  return pickLine(framework, installed || null, () => newestVersion(ctx.deps.fetch, registry, npmNameOf(framework)), (line) => readAbout(ctx, framework, line));
+}
+
+/** The topic of a feature in about.json. */
+const topicOf = (feature: string): string => (feature === 'sdk-auth' ? 'auth' : feature);
+
+/** A framework's guide on the project's line, or null text when that line has no such guide. A guide that needs a newer package says to upgrade first. */
+async function frameworkGuide(ctx: Context, framework: string, feature: string, options: ProjectOptions = {}): Promise<FrameworkGuide> {
+  if (!isGuideFramework(framework)) throw new CliError('invalid', `${framework} is not a framework Bridge has a package for: ${ALL_FRAMEWORKS.join(', ')}.`);
+  const pick = await lineFor(ctx, framework, options);
+  const topic = topicOf(feature);
+  const needs = pick.about?.minVersion[topic];
+  if (needs !== undefined && pick.installed !== null && olderThan(pick.installed, needs)) {
+    throw new CliError('invalid', `The ${topic} guide for ${pick.package} needs ${needs} or later, and the project has ${pick.installed}.`, {
+      hint: `Upgrade first: install ${pick.package}@${pick.tag} with the project's package manager, then read the guide again.`,
+    });
+  }
+  if (pick.about !== null && pick.about.topics.length > 0 && !pick.about.topics.includes(topic)) return { text: null, pick };
+  for (const path of FEATURES[feature] ?? []) {
+    const found = await read(ctx, lineUrl(ctx, pick, path));
+    if (found !== null) return { text: found, pick };
+  }
+  return { text: null, pick };
+}
+
+/** What a framework guide's JSON envelope says of its line, and the note for the frozen 0.x line. */
+function lineFacts(pick: LinePick): Record<string, unknown> {
+  return {
+    package: pick.package,
+    line: pick.line,
+    version: pick.version,
+    ...(pick.installed === null ? { install: `${pick.package}@${pick.tag}` } : {}),
+    ...(pick.line === 0 ? { note: zeroNote(pick) } : {}),
+  };
+}
+const zeroNote = (pick: LinePick): string =>
+  `This is the frozen 0.x guide, for the 0.x package installed. The 0.x packages talk to the old Bridge API, not this Bridge: to use this Bridge, install ${npmNameOf(pick.framework)}@${CURRENT_TAG} and read the guide again.`;
 
 async function master(ctx: Context, topic: string): Promise<string> {
   const path = MASTERS[topic] as string;
@@ -205,12 +230,19 @@ async function decisionGuide(ctx: Context, domain: string): Promise<string> {
 }
 
 export function registerGuideCommands(program: Command, deps: Deps): void {
-  const emit = (ctx: Context, topic: string, markdown: string, given: boolean | undefined): void => {
+  const emit = (ctx: Context, topic: string, markdown: string, given: boolean | undefined, facts: Record<string, unknown> = {}): void => {
     // `--json` is on `guide` and on each guide: whichever was typed.
     const json = given ?? (ctx.options as { json?: boolean }).json;
-    if (json) ctx.io.result({ topic, markdown });
-    else ctx.io.text(markdown);
+    if (json) ctx.io.result({ topic, markdown, ...facts });
+    else {
+      if (typeof facts['note'] === 'string') ctx.io.info(facts['note']);
+      ctx.io.text(markdown);
+    }
   };
+  const projectOptions = (command: Command): Command =>
+    command
+      .option('--project <dir>', "The project's folder: its package.json says which version of the package it has (default: the current folder)")
+      .option('--installed <version>', "The package version the project has, instead of reading its package.json");
   const guide = program
     .command('guide')
     .description('Integration guides: run with no arguments for the master integration prompt')
@@ -220,40 +252,48 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
 
   guide
     .command('list')
-    .description('The guides there are, and which features each framework has a guide for')
+    .description('The guides there are, and for each framework its package, version line and topics')
     .action(
       action(deps, async (ctx) => {
         const coverage = await read(ctx, guideUrl(ctx, 'prompts/guide-coverage.json'));
-        let frameworks: unknown = null;
+        let covered: Record<string, unknown> = {};
         try {
-          frameworks = coverage === null ? null : (JSON.parse(coverage) as { frameworks?: unknown }).frameworks;
+          const parsed = coverage === null ? null : (JSON.parse(coverage) as { frameworks?: unknown }).frameworks;
+          if (parsed !== null && typeof parsed === 'object') covered = parsed as Record<string, unknown>;
         } catch {
-          frameworks = null;
+          covered = {};
+        }
+        // Which packages exist and what each line covers: the line a fresh project gets, from npm and its about.json.
+        const packages: Record<string, unknown> = {};
+        for (const framework of GUIDE_FRAMEWORKS) {
+          const pick = await lineFor(ctx, framework, { fresh: true });
+          packages[framework] = { package: pick.package, line: pick.line, version: pick.version, topics: pick.about?.topics ?? covered[framework] ?? null };
         }
         ctx.io.result({
           journeys: JOURNEYS.map((each) => each.name),
           decisions: DECISIONS,
           shared: Object.keys(MASTERS),
           features: Object.keys(FEATURES),
-          frameworks: frameworks ?? Object.keys(FRAMEWORKS),
-          noPluginYet: NOT_YET,
+          frameworks: packages,
         });
       }),
     );
 
   for (const topic of ['flags', 'billing'] as const) {
-    guide
-      .command(topic)
-      .description(`The ${topic === 'flags' ? 'feature flags' : 'billing'} integration prompt (with --framework, that framework's guide)`)
-      .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
-      .option('--json', 'Give a JSON envelope instead of the markdown')
-      .action(
-        action(deps, async (ctx, opts: { framework?: string; json?: boolean }) => {
-          const text = opts.framework === undefined ? await master(ctx, `${topic}-master`) : await frameworkGuide(ctx, opts.framework, topic === 'flags' ? 'feature-flags' : 'billing');
-          if (text === null) throw new CliError('not-found', `There is no ${topic} guide for ${opts.framework ?? ''} yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
-          emit(ctx, topic, text, opts.json);
-        }),
-      );
+    projectOptions(
+      guide
+        .command(topic)
+        .description(`The ${topic === 'flags' ? 'feature flags' : 'billing'} integration prompt (with --framework, that framework's guide for the project's version)`)
+        .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
+        .option('--json', 'Give a JSON envelope instead of the markdown'),
+    ).action(
+      action(deps, async (ctx, opts: ProjectOptions & { framework?: string; json?: boolean }) => {
+        if (opts.framework === undefined) return emit(ctx, topic, await master(ctx, `${topic}-master`), opts.json);
+        const found = await frameworkGuide(ctx, opts.framework, topic === 'flags' ? 'feature-flags' : 'billing', opts);
+        if (found.text === null) throw new CliError('not-found', `There is no ${topic} guide for ${found.pick.package} (line ${String(found.pick.line)}) yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
+        emit(ctx, topic, found.text, opts.json, lineFacts(found.pick));
+      }),
+    );
   }
   for (const topic of ['mechanisms', 'orientation', 'fit-together', 'integration-success', 'mcp-and-cli'] as const) {
     guide
@@ -273,37 +313,39 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
       }),
     );
   for (const framework of ALL_FRAMEWORKS) {
-    guide
-      .command(framework)
-      .argument('[feature]', `One of: ${Object.keys(FEATURES).join(', ')} (default integration)`)
-      .description(NOT_YET.includes(framework) ? `${framework} has no 1.0 plugin yet: says what to use instead` : framework === 'javascript' ? 'The integration guide for any other JavaScript app (auth-core): integration, or server' : `The integration guide for ${framework}`)
-      .option('--json', 'Give a JSON envelope instead of the markdown')
-      .action(
-        action(deps, async (ctx, feature: string | undefined, opts: { json?: boolean }) => {
-          const wanted = feature ?? 'integration';
-          if (!(wanted in FEATURES)) throw new CliError('invalid', `${wanted} is not a feature: ${Object.keys(FEATURES).join(', ')}.`);
-          const text = await frameworkGuide(ctx, framework, wanted);
-          if (text === null) throw new CliError('not-found', `There is no ${wanted} guide for ${framework} yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
-          emit(ctx, `${framework}:${wanted}`, text, opts.json);
-        }),
-      );
+    projectOptions(
+      guide
+        .command(framework)
+        .argument('[feature]', `One of: ${Object.keys(FEATURES).join(', ')} (default integration)`)
+        .description(framework === 'javascript' ? "The guide for any other JavaScript app (auth-core), for the project's version: integration, or server" : `The integration guide for ${framework}, for the project's version`)
+        .option('--json', 'Give a JSON envelope instead of the markdown'),
+    ).action(
+      action(deps, async (ctx, feature: string | undefined, opts: ProjectOptions & { json?: boolean }) => {
+        const wanted = feature ?? 'integration';
+        if (!(wanted in FEATURES)) throw new CliError('invalid', `${wanted} is not a feature: ${Object.keys(FEATURES).join(', ')}.`);
+        const found = await frameworkGuide(ctx, framework, wanted, opts);
+        if (found.text === null) throw new CliError('not-found', `There is no ${wanted} guide for ${found.pick.package} (line ${String(found.pick.line)}) yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
+        emit(ctx, `${framework}:${wanted}`, found.text, opts.json, lineFacts(found.pick));
+      }),
+    );
   }
   for (const journey of JOURNEYS) {
-    guide
-      .command(journey.name)
-      .description(`The ${journey.name} journey: its steps, its decision guide and, with --framework, that framework's guide`)
-      .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
-      .option('--json', 'Give a JSON envelope instead of the markdown')
-      .action(
-        action(deps, async (ctx, opts: { framework?: string; json?: boolean }) => {
-          const parts = [`# ${journey.name} — a Bridge journey`, '', ...journey.steps, '', QUESTIONS];
-          if (journey.decision !== null) parts.push('', `## Decision guide: ${journey.decision}`, '', await decisionGuide(ctx, journey.decision));
-          if (opts.framework !== undefined && journey.feature !== null) {
-            const text = await frameworkGuide(ctx, opts.framework, journey.feature);
-            parts.push('', text === null ? `## No ${journey.feature} guide for ${opts.framework}\n\n\`bridge guide list\` shows which guides exist.` : `## ${opts.framework} ${journey.feature} guide\n\n${text}`);
-          }
-          emit(ctx, journey.name, parts.join('\n'), opts.json);
-        }),
-      );
+    projectOptions(
+      guide
+        .command(journey.name)
+        .description(`The ${journey.name} journey: its steps, its decision guide and, with --framework, that framework's guide`)
+        .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
+        .option('--json', 'Give a JSON envelope instead of the markdown'),
+    ).action(
+      action(deps, async (ctx, opts: ProjectOptions & { framework?: string; json?: boolean }) => {
+        const parts = [`# ${journey.name} — a Bridge journey`, '', ...journey.steps, '', QUESTIONS];
+        if (journey.decision !== null) parts.push('', `## Decision guide: ${journey.decision}`, '', await decisionGuide(ctx, journey.decision));
+        if (opts.framework !== undefined && journey.feature !== null) {
+          const found = await frameworkGuide(ctx, opts.framework, journey.feature, opts);
+          parts.push('', found.text === null ? `## No ${journey.feature} guide for ${opts.framework}\n\n\`bridge guide list\` shows which guides exist.` : `## ${opts.framework} ${journey.feature} guide\n\n${found.text}`);
+        }
+        emit(ctx, journey.name, parts.join('\n'), opts.json);
+      }),
+    );
   }
 }

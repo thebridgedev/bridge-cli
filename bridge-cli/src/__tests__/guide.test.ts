@@ -23,10 +23,35 @@ const FILES: Record<string, string> = {
   'bridge-cli/main/bridge-cli/prompts/decisions/login.md': '# 0.x login',
   'bridge-svelte/main/mcp/team-prompt.md': '# 0.x Svelte team',
   'bridge-react/main/mcp/integration-prompt.md': '# 0.x React',
+  'bridge-svelte/main/mcp/integration-prompt.md': '# 0.x Svelte',
+  // The 1.0 line of Next.js: its about.json says the topics it has and the version a topic needs (TBP-1348).
+  'bridge-cli/guides/v1/bridge-nextjs/about.json': JSON.stringify({ package: '@nebulr-group/bridge-nextjs', line: 1, tag: 'alpha', settings: [], addresses: {}, topics: ['integration', 'auth', 'feature-flags'], minVersion: { 'feature-flags': '1.0.0-alpha.4' } }),
+  'bridge-cli/guides/v1/bridge-nextjs/mcp/integration-prompt.md': '# Next integration',
+  'bridge-cli/guides/v1/bridge-nextjs/mcp/feature-flags-prompt.md': '# Next flags',
+  'bridge-cli/guides/v1/bridge-nextjs/mcp/team-prompt.md': '# Next team, not listed in about.json',
+  // Angular's about.json (bridge-cli#76) names its sign-in guide sdk-auth, and has fields the CLI does not read.
+  'bridge-cli/guides/v1/bridge-angular/about.json': JSON.stringify({ package: '@nebulr-group/bridge-angular', line: 1, tag: 'alpha', settings: [{ name: 'bridgeIssuer', file: 'src/environments/environment.ts', where: 'browser', secret: false, value: 'issuer' }], addresses: { defaultReturn: '{appUrl}/auth/callback' }, topics: ['integration', 'sdk-auth'], future: true }),
+  'bridge-cli/guides/v1/bridge-angular/mcp/sdk-auth-prompt.md': '# Angular auth',
 };
 const requested: string[] = [];
+/** Every URL read, the npm registry and about.json files too. */
+const everything: string[] = [];
+const REGISTRY = 'https://registry.npmjs.org/-/package/';
+/** npm's dist-tags as the fake registry answers them; a package not here is unknown. */
+const TAGS: Record<string, Record<string, string>> = {
+  '@nebulr-group/bridge-svelte': { latest: '0.9.5', alpha: '1.0.0-alpha.17' },
+  '@nebulr-group/bridge-nestjs': { alpha: '1.0.0-alpha.11' },
+  '@nebulr-group/bridge-nextjs': { latest: '0.9.1', alpha: '1.0.0-alpha.4' },
+  '@nebulr-group/bridge-auth-core': { alpha: '1.0.0-alpha.30' },
+  '@nebulr-group/bridge-angular': { alpha: '1.0.0-alpha.3' },
+};
 const serve = (base: string) => async (url: string): Promise<Response> => {
-  requested.push(url);
+  everything.push(url);
+  if (url.startsWith(REGISTRY)) {
+    const tags = TAGS[url.slice(REGISTRY.length).replace(/\/dist-tags$/, '')];
+    return tags === undefined ? new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } }) : new Response(JSON.stringify(tags), { status: 200, headers: { 'content-type': 'application/json' } });
+  }
+  if (!url.endsWith('/about.json')) requested.push(url);
   const body = url.startsWith(`${base}/`) ? FILES[url.slice(base.length + 1)] : undefined;
   return body === undefined ? new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain' } }) : new Response(body, { status: 200, headers: { 'content-type': 'text/plain; charset=utf-8' } });
 };
@@ -37,6 +62,7 @@ const cli = createCli(fake);
 afterAll(() => cli.cleanup());
 beforeEach(() => {
   requested.length = 0;
+  everything.length = 0;
 });
 
 describe('bridge guide', () => {
@@ -79,13 +105,47 @@ describe('bridge guide', () => {
     expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/auth-core/mcp/integration-prompt.md', 'https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/auth-core/mcp/server-prompt.md']);
   });
 
-  it.each(['react', 'nextjs', 'angular', 'express'])('%s has no 1.0 plugin: a plain note, never its 0.x guide', async (framework) => {
-    const run = await cli.run(['guide', framework], { fetch: fetchGuides });
-    expect(run.exitCode).toBe(0);
-    expect(run.texts[0]).toContain(`${framework} has no 1.0 plugin yet`);
-    expect(run.texts[0]).toContain('bridge guide javascript');
-    expect((await cli.run(['guide', 'billing', '--framework', framework], { fetch: fetchGuides })).texts[0]).toContain('no 1.0 plugin yet');
-    expect(requested).toEqual([]);
+  it("gives the guide of the project's version line: the installed one, else the one npm's alpha tag points to (TBP-1348)", async () => {
+    const { mkdtempSync, writeFileSync, mkdirSync } = jest.requireActual<typeof import('node:fs')>('node:fs');
+    const { join } = jest.requireActual<typeof import('node:path')>('node:path');
+    const { tmpdir } = jest.requireActual<typeof import('node:os')>('node:os');
+    const project = (deps: Record<string, string>, installed?: Record<string, string>): string => {
+      const dir = mkdtempSync(join(tmpdir(), 'bridge-guide-project-'));
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'app', dependencies: deps }));
+      for (const [name, version] of Object.entries(installed ?? {})) {
+        mkdirSync(join(dir, 'node_modules', ...name.split('/')), { recursive: true });
+        writeFileSync(join(dir, 'node_modules', ...name.split('/'), 'package.json'), JSON.stringify({ name, version }));
+      }
+      return dir;
+    };
+    const empty = project({});
+    // Nothing installed: npm's alpha tag picks the line, and the JSON says what to install. No warning on top.
+    const fresh = await cli.run(['guide', 'nextjs', '--project', empty, '--json'], { fetch: fetchGuides });
+    expect(fresh.data).toEqual({ topic: 'nextjs:integration', markdown: '# Next integration', package: '@nebulr-group/bridge-nextjs', line: 1, version: '1.0.0-alpha.4', install: '@nebulr-group/bridge-nextjs@alpha' });
+    expect(everything).toContain('https://registry.npmjs.org/-/package/@nebulr-group/bridge-nextjs/dist-tags');
+    expect((await cli.run(['guide', 'nextjs', '--project', empty], { fetch: fetchGuides })).texts).toEqual(['# Next integration']);
+    // Installed (node_modules first, else package.json): that version's line, and npm is not asked.
+    everything.length = 0;
+    const installed = await cli.run(['guide', 'nextjs', 'feature-flags', '--project', project({ '@nebulr-group/bridge-nextjs': '^1.0.0-alpha.1' }, { '@nebulr-group/bridge-nextjs': '1.0.0-alpha.5' }), '--json'], { fetch: fetchGuides });
+    expect(installed.data).toMatchObject({ markdown: '# Next flags', line: 1, version: '1.0.0-alpha.5' });
+    expect(installed.data).not.toHaveProperty('install');
+    expect(everything.some((url) => url.startsWith(REGISTRY))).toBe(false);
+    // A guide that needs a newer package: upgrade first.
+    const old = await cli.run(['guide', 'nextjs', 'feature-flags', '--project', project({ '@nebulr-group/bridge-nextjs': '1.0.0-alpha.3' })], { fetch: fetchGuides });
+    expect(old.error).toMatchObject({ code: 'invalid', hint: expect.stringContaining('@nebulr-group/bridge-nextjs@alpha') });
+    expect((await cli.run(['guide', 'nextjs', 'feature-flags', '--project', empty, '--installed', '1.0.0-alpha.4'], { fetch: fetchGuides })).texts).toEqual(['# Next flags']);
+    // A topic the line's about.json does not list has no guide, even where a file exists.
+    expect((await cli.run(['guide', 'nextjs', 'team', '--project', empty], { fetch: fetchGuides })).error).toMatchObject({ code: 'not-found' });
+    // A 0.x package installed: the frozen 0.x guide from the plugin's own repository, with what to install to use this Bridge.
+    const zero = await cli.run(['guide', 'svelte', '--project', project({ '@nebulr-group/bridge-svelte': '~0.9.5' })], { fetch: fetchGuides });
+    expect(zero.texts).toEqual(['# 0.x Svelte']);
+    expect(zero.infos.join('\n')).toContain('@nebulr-group/bridge-svelte@alpha');
+    // The auth topic of an about.json that lists sdk-auth; unknown fields are ignored.
+    expect((await cli.run(['guide', 'angular', 'auth', '--project', empty], { fetch: fetchGuides })).texts).toEqual(['# Angular auth']);
+    // A package unknown to npm and the guides: no guide, and never a hand-written "no plugin yet".
+    const react = await cli.run(['guide', 'react', '--project', empty], { fetch: fetchGuides });
+    expect(react.error).toMatchObject({ code: 'not-found' });
+    expect(requested.filter((url) => url.includes('bridge-react/main'))).toEqual([]);
   });
 
   it('BRIDGE_GUIDES_BASE_URL reads the guides from another place, laid out the same way', async () => {
@@ -111,21 +171,21 @@ describe('bridge guide', () => {
     expect(text).toContain('Product questions');
   });
 
-  it.each(['add-paid-plan', 'add-feature-flag'])('%s splits its checks into terminal and browser ones, with the Heads up rule (TBP-812)', async (journey) => {
+  it.each(['add-login', 'add-paid-plan', 'add-feature-flag', 'add-teams', 'go-live', 'verify-setup', 'whats-wrong'])('%s asks for no check after the fact: no gate check, no terminal or browser checks (TBP-1348)', async (journey) => {
     const text = (await cli.run(['guide', journey], { fetch: fetchGuides })).texts[0] as string;
-    expect(text).toContain('Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered');
-    expect(text).toContain('Terminal checks:');
-    expect(text).toContain('Browser checks: 1.');
-    expect(text).toContain('Heads up: not verified in a browser');
-    expect(text).toContain('check gates');
+    for (const gone of ['check gates', 'Terminal checks', 'Browser checks', 'Heads up: not verified', 'Run the terminal checks', 'Prove it works']) expect(text).not.toContain(gone);
     expect(text).not.toContain('Social sign-in and MFA are not available');
   });
 
-  it('verify-setup lists terminal checks with CLI 1.0 commands', async () => {
+  it('verify-setup, a journey the developer starts, still names the CLI 1.0 commands that read the setup', async () => {
     const text = (await cli.run(['guide', 'verify-setup'], { fetch: fetchGuides })).texts[0] as string;
-    expect(text).toContain('Terminal checks:');
     expect(text).toContain('`bridge doctor`');
     expect(text).toContain('`bridge setup status`');
+  });
+
+  it('`bridge check gates` stays a command, listed in --help', async () => {
+    const help = (await cli.run(['check', '--help'], { fetch: fetchGuides })).texts.join('');
+    expect(help).toContain('gates');
   });
 
   it('add-login never has the assistant handle provider keys: the developer pastes them into the dashboard or runs the command themselves (as decisions/login.md says)', async () => {
@@ -145,12 +205,12 @@ describe('bridge guide', () => {
     expect(offline.error).toMatchObject({ code: 'network' });
   });
 
-  it('list shows the journeys, the decisions, the coverage and the frameworks with no 1.0 plugin', async () => {
+  it('list shows the journeys, the decisions and, per framework, its package, line and topics from npm and the guides', async () => {
     const listed = (await cli.run(['guide', 'list'], { fetch: fetchGuides })).data;
     expect(listed.journeys).toEqual(['add-login', 'add-paid-plan', 'add-feature-flag', 'add-teams', 'go-live', 'verify-setup', 'whats-wrong']);
-    expect(listed.frameworks).toEqual({ svelte: ['sdk-auth', 'billing'] });
-    expect(listed.noPluginYet).toEqual(['react', 'angular', 'nextjs', 'express']);
-    expect(requested).toEqual(['https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/prompts/guide-coverage.json']);
+    expect(listed.frameworks.nextjs).toEqual({ package: '@nebulr-group/bridge-nextjs', line: 1, version: '1.0.0-alpha.4', topics: ['integration', 'auth', 'feature-flags'] });
+    expect(listed.frameworks.svelte).toEqual({ package: '@nebulr-group/bridge-svelte', line: 1, version: '1.0.0-alpha.17', topics: ['sdk-auth', 'billing'] });
+    expect(listed).not.toHaveProperty('noPluginYet');
   });
 });
 
@@ -193,7 +253,7 @@ describe('bridge guide: one public place, read live', () => {
     };
     const run = await cli.run(command.split(' '), { fetch: live, version: '1.0.0-alpha.9' });
     expect(run.exitCode).toBe(0);
-    expect(urls[0]).toBe(`https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/${file}`);
+    expect(urls.filter((url) => !url.startsWith(REGISTRY) && !url.endsWith('/about.json'))[0]).toBe(`https://raw.githubusercontent.com/thebridgedev/bridge-cli/guides/v1/${file}`);
   });
 
   it('without the network it says plainly that the guides could not be reached, and keeps no local copy', async () => {

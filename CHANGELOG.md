@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.17] - 2026-12-17
+
+### Changed
+
+- **A framework guide is the one of the project's version line, as Bridge's MCP server picks it (TBP-1348).** `bridge guide <framework> [feature]`, `bridge guide flags|billing --framework <name>` and the journeys with `--framework` read the installed version of the framework's package (`node_modules`, else `package.json`; `--project <dir>`, or `--installed <version>`). Its major picks the line: `v1/<package folder>/` in the guides for 1.x, the frozen 0.x guides on the plugin's own `main` for 0.x (with a note saying what to install to use the new Bridge). With nothing installed, the line of the version npm's `alpha` tag points to. The line's `about.json` says which topics it has and the version a topic needs: an older installed package is told to upgrade first. `--json` adds `package`, `line`, `version` and, with nothing installed, `install`. `react`, `nextjs`, `angular` and `express` are read like every other framework: the hand-written list of frameworks with no 1.0 plugin, and its note, are gone. `bridge guide list` shows each framework's package, line, version and topics instead of `noPluginYet`.
+
+### Removed
+
+- **No after-the-fact checks in the journeys.** `bridge guide add-paid-plan`, `add-feature-flag` and `verify-setup` no longer list terminal and browser checks, the verify rule, the Heads up rule or the gate check; `add-login` tells the developer where to sign in instead of asking them to prove it. `bridge check gates` stays a command, in `--help`, for a developer who wants it; no guide points to it.
+
 ## [1.0.0-alpha.16] - 2026-12-17
 
 ### Added

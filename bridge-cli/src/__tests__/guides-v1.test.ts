@@ -41,7 +41,6 @@ export const BANNED = [
   'bridge.usage.report',
 ] as const;
 
-const VERIFY_INTRO = 'Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.';
 
 describe('the 1.0 guides name only what 1.0 has', () => {
   it('there are guides to check', () => {
@@ -100,23 +99,8 @@ describe('the 1.0 guides name only what 1.0 has', () => {
   });
 });
 
-describe('verify steps split terminal and browser checks (TBP-812)', () => {
-  it.each(['billing/master.md', 'flags/master.md', 'auth-master-integration-prompt.md'])('%s has both lists and the Heads up rule', (file) => {
-    const text = read(join(PROMPTS, file));
-    expect(text).toContain('### Terminal checks');
-    expect(text).toContain('### Browser checks');
-    expect(text).toContain(VERIFY_INTRO);
-    expect(text).toContain('Heads up: not verified in a browser');
-    expect(text.indexOf('### Terminal checks')).toBeLessThan(text.indexOf('### Browser checks'));
-  });
-
-  it('the terminal checks of billing and flags name CLI 1.0 commands', () => {
-    expect(read(join(PROMPTS, 'billing/master.md'))).toEqual(expect.stringContaining('`bridge plan list`'));
-    expect(read(join(PROMPTS, 'billing/master.md'))).toEqual(expect.stringContaining('`bridge stripe status`'));
-    expect(read(join(PROMPTS, 'flags/master.md'))).toEqual(expect.stringContaining('`bridge flag get <key>`'));
-    for (const file of ['billing/master.md', 'flags/master.md']) expect(read(join(PROMPTS, file))).toContain('npx @nebulr-group/bridge-cli@alpha check gates');
-  });
-});
+// The guides end with no after-the-fact checks (TBP-1348): the terminal and browser check lists, the verify intro, the
+// Heads up rule and the gate check were taken out of the live guides (bridge-cli#74), so nothing here asks for them.
 
 describe('the look guide (TBP-831)', () => {
   it('points at the SvelteKit look guide and names the tokens', () => {
