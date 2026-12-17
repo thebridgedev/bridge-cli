@@ -78,7 +78,8 @@ const ABOUT: Record<string, unknown> = {
       { name: 'bridgeIssuer', file: 'src/environments/environment.ts', where: 'browser', secret: false, value: 'issuer' },
       { name: 'BRIDGE_ISSUER', where: 'server', secret: false, value: 'issuer', when: 'server-rendering' },
     ],
-    addresses: {},
+    // As the aligned bridge-angular about.json: an address is a string, or { value, when }.
+    addresses: { origin: '{appUrl}', signInReturn: { value: '{appUrl}/auth/session/callback', when: 'server-rendering' }, defaultReturn: '{appUrl}/auth/callback', emailLinks: '{appUrl}/auth', odd: 42 },
     topics: ['integration'],
   },
 };
@@ -161,6 +162,14 @@ describe('doctor', () => {
     expect(angular.data).toMatchObject({ ok: true, differences: [] });
     expect(JSON.stringify(angular.data.notes)).toContain('src/environments/environment.ts');
     expect(JSON.stringify(angular.data.notes)).toContain('server-side rendering');
+    // Its addresses: a conditional sign-in return missing from the app is a note naming the condition, never an error.
+    await cli.run(['app', 'address', 'add', 'http://localhost:4200', '--use', 'browser-origin']);
+    await cli.run(['app', 'address', 'add', 'http://localhost:4200/auth', '--use', 'email-links']);
+    await cli.run(['app', 'address', 'add', 'http://localhost:4200/auth/callback', '--use', 'sign-in-return']);
+    await cli.run(['app', 'default-return', 'http://localhost:4200/auth/callback']);
+    const addresses = await cli.run(['doctor', '--dir', dir, '--framework', 'angular', '--url', 'http://localhost:4200'], { fetch: withGuides() });
+    expect(addresses.data).toMatchObject({ ok: true, differences: [] });
+    expect(JSON.stringify(addresses.data.notes)).toContain("http://localhost:4200/auth/session/callback as the app's signInReturn address only for server-side rendering");
   });
 
   it('without the guides, the app checks still run and the answer says what was not checked', async () => {

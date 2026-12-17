@@ -138,12 +138,17 @@ export function diagnose(app: App, env: Readonly<Record<string, string>>, pick: 
       }
     }
     if (appUrl === null && Object.keys(about.addresses).length > 0) notes.push("Pass --url (the project's own address) to check the app addresses the package uses.");
-    for (const [use, url] of Object.entries(fillAddresses(about.addresses, appUrl))) {
+    for (const [use, { url, when }] of Object.entries(fillAddresses(about.addresses, appUrl))) {
       const kind = ADDRESS_USES[use];
       if (appUrl === null || kind === undefined || url.includes('{appUrl}')) continue;
       const registered = kind.use === 'browser-origin' ? originAllowed(listed('browser-origin'), url) : kind.use === 'default-return' ? trimSlash(app.defaultReturn ?? '') === trimSlash(url) : listed(kind.use).map(trimSlash).includes(trimSlash(url));
       if (registered) continue;
       const fix = kind.use === 'default-return' ? `\`bridge app default-return ${url}\` (register it first as a sign-in return).` : `\`bridge app address add ${url} --use ${kind.use}\`.`;
+      if (when !== undefined) {
+        // A conditional address missing from the app is never an error: the project may not use what it is for.
+        notes.push(`${pick.package} uses ${url} as the app's ${use} address only for ${when === 'server-rendering' ? 'server-side rendering' : when}; the app does not have it registered. If the project uses it: ${fix}`);
+        continue;
+      }
       differences.push({ code: kind.code, severity: use === 'emailLinks' || use === 'defaultReturn' ? 'warning' : 'error', found: url, message: `${pick.package} uses ${url} as the app's ${use} address, and the app does not have it registered for that.`, fix: `Register it: ${fix}` });
     }
   } else if (pick !== null && pick.line > 0) {

@@ -94,12 +94,18 @@ export interface AboutSetting {
   readonly optional: boolean;
 }
 
+/** One app address a line uses: in about.json "{appUrl}/auth" or { "value": "...", "when": "server-rendering" }. */
+export interface AboutAddress {
+  readonly value: string;
+  readonly when?: string;
+}
+
 export interface About {
   readonly package: string;
   readonly tag: string;
   readonly settings: readonly AboutSetting[];
-  /** Templates with `{appUrl}`, by use: origin, signInReturn, emailLinks, and any others. */
-  readonly addresses: Readonly<Record<string, string>>;
+  /** By use (origin, signInReturn, emailLinks, any other): the address with `{appUrl}`, and when it is needed if not always. */
+  readonly addresses: Readonly<Record<string, AboutAddress>>;
   readonly topics: readonly string[];
   readonly minVersion: Readonly<Record<string, string>>;
 }
@@ -134,7 +140,7 @@ export function parseAbout(text: string): About | null {
   return {
     package: doc['package'].trim(),
     settings,
-    addresses: strings(doc['addresses']),
+    addresses: addressesIn(doc['addresses']),
     tag: typeof doc['tag'] === 'string' && doc['tag'].trim() !== '' ? doc['tag'].trim() : CURRENT_TAG,
     // The SDK sign-in guide (`sdk-auth`) is the auth topic.
     topics: [...new Set(Array.isArray(doc['topics']) ? doc['topics'].filter((each): each is string => typeof each === 'string').map(topicName) : [])],
@@ -182,8 +188,23 @@ export async function pickLine(
   };
 }
 
-/** A line's address templates with `{appUrl}` filled, when the project's own address is known. */
-export function fillAddresses(templates: Readonly<Record<string, string>>, appUrl: string | null): Record<string, string> {
+/** A line's addresses with `{appUrl}` filled, when the project's own address is known. */
+export function fillAddresses(templates: Readonly<Record<string, AboutAddress>>, appUrl: string | null): Record<string, { url: string; when?: string }> {
   const base = appUrl === null ? null : appUrl.trim().replace(/\/+$/, '');
-  return Object.fromEntries(Object.entries(templates).map(([use, template]) => [use, base === null ? template : template.split('{appUrl}').join(base)]));
+  return Object.fromEntries(Object.entries(templates).map(([use, address]) => [use, { url: base === null ? address.value : address.value.split('{appUrl}').join(base), ...(address.when === undefined ? {} : { when: address.when }) }]));
+}
+
+/** about.json's addresses: each a string, or { value, when }; anything else is left out. */
+function addressesIn(value: unknown): Record<string, AboutAddress> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
+  const out: Record<string, AboutAddress> = {};
+  for (const [use, entry] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof entry === 'string' && entry.trim() !== '') out[use] = { value: entry.trim() };
+    else if (entry !== null && typeof entry === 'object') {
+      const one = entry as Record<string, unknown>;
+      if (typeof one['value'] !== 'string' || one['value'].trim() === '') continue;
+      out[use] = { value: one['value'].trim(), ...(typeof one['when'] === 'string' && one['when'].trim() !== '' ? { when: one['when'].trim() } : {}) };
+    }
+  }
+  return out;
 }
