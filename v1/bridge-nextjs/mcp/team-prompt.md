@@ -75,7 +75,16 @@ const members = await getBridge().team.members.list({ search: 'ann' });
 await getBridge().team.invites.create({ email: 'ann@example.com', role: 'MEMBER' });
 ```
 
-On the server, with the app key: `bridge.management` from `@nebulr-group/bridge-nextjs/server` (workspaces, members, users). `useWorkspaces()` lists the person's workspaces, `useMe()` their profile; switching workspace is `/auth/workspaces`. Outside the app: CLI `bridge member list`, `bridge invite send <email> --role <role>`, `bridge invite list`; MCP `list_users`, `invite_user`.
+On the server, with the app key: `bridge.management` from `@nebulr-group/bridge-nextjs/server` (workspaces, members, users). `useWorkspaces()` lists the person's workspaces, `useMe()` their profile; switching workspace is `/auth/workspaces`. Outside the app, name the customer's workspace every time; without it the CLI acts on the developer's own workspace on Bridge, not the app's:
+
+| | MCP | CLI 1.0 |
+|---|---|---|
+| Find the workspace | `list_tenants` (each with its `id` and `name`) | `bridge workspace list` (`--search <name>` to narrow it) |
+| Its members | `list_users` with `tenantName` | `bridge member list --workspace <id>` |
+| Invite someone | `invite_user` with `tenantId` (or `tenantName`), `email` and `role` | `bridge invite send <email> --role <role> --workspace <id>` |
+| Its open invites | the panel's Invites tab | `bridge invite list --workspace <id>` |
+
+The role an invitee gets is the developer's decision: ask before inviting.
 
 ## The finished team management
 

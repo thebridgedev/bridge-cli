@@ -10,6 +10,7 @@
   "addresses": {
     "origin": "{appUrl}",
     "signInReturn": "{appUrl}/auth/session/callback",
+    "defaultReturn": "{appUrl}/auth/session/callback",
     "emailLinks": "{appUrl}/auth"
   },
   "topics": ["integration", "sdk-auth", "feature-flags", "billing", "team", "branding"],

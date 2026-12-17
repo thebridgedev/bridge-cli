@@ -37,7 +37,7 @@ export const rules = [
 ```
 
 - The first rule whose `match` fits decides. `match` is a path string; `*` stands for any run of characters. Keep it a string, never a `RegExp` (the layout is a server component, and the proxy reads the same array).
-- `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: the page after sign-in, `/`).
+- `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: `auth.afterSignIn` when signed in, else sign-in).
 - A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public: MCP `update_feature_flag` with `public: true`, or CLI `bridge flag update <key> --public`. A new flag can be made public as it is created: `create_feature_flag` with `public: true`, or `bridge flag create <key> --public`.
 - In the browser the guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
@@ -57,7 +57,7 @@ import { FeatureFlag } from '@nebulr-group/bridge-nextjs';
 | `flagKey` | `string` | The flag key (`key` is React's own prop) |
 | `defaultValue` | `T` | The value while there is no result |
 | `children` | nodes, or `(value) => nodes` | Rendered while the flag is on |
-| `fallback` | nodes, or `(value, { reason, entitlement, why, openUpgrade }) => nodes` | Rendered while it is off. `reason` is `'plan'` when the workspace's plan lacks the feature the rule names, `'off'` otherwise; `openUpgrade()` opens the upgrade dialog |
+| `fallback` | nodes, or `(value, { reason, entitlement, why, openUpgrade }) => nodes` | Rendered while it is off. `reason` is `'plan'` when the workspace's plan lacks the feature the rule names, `'off'` otherwise, `undefined` while loading; `openUpgrade()` opens the upgrade dialog |
 | `upgrade` | `boolean` | With no `fallback`: when the plan is the reason, a small upgrade prompt in its place |
 | `messages` | `BridgeMessages` | Wording of the upgrade prompt |
 

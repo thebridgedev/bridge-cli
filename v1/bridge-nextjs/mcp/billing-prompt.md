@@ -22,7 +22,7 @@ Plan names, prices, currencies, trials, features and limits are product decision
 | Read them | `list_plans`, `get_plan` | `bridge plan list`, `bridge plan get <key>` |
 | Change one part | `set_plan_price`, `add_plan_feature`, `set_plan_quota` | `bridge plan price set <plan> "<amount> <CURRENCY>/<interval>"`, `bridge plan feature add <plan> <feature>`, `bridge plan limit set <plan> tickets=100` |
 | What the app counts | `list_plan_quotas` | `bridge metric list`, `bridge metric set <key> --kind counter` (or `gauge`) |
-| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `bridge plan usage-price set <key> "api.calls 0.002 EUR/month included 10000"` |
+| A per-unit price instead of a hard limit | `set_plan_quota` with `policy: "metered"` | `bridge plan usage-price set <plan> "api.calls 0.002 EUR/month included 10000"` |
 | A plan file | `apply_plan` | `bridge plan apply <file>` |
 
 A free plan is a plan with a `0` price. A limit is hard (refused over it); a usage price is metered (the overage is billed, never refused). `seats` is built in: Bridge counts the workspace's members and refuses an invite over the plan's `seats` limit itself.

@@ -14,7 +14,7 @@ Each with the MCP server or the CLI 1.0:
 - **The default sign-in return.** Finishing a sign-up, an invite or a passkey link signs the person in through it, and without one Bridge refuses the last step (`redirect_uri is required: the app has no default sign-in return`). CLI: `bridge app address add <origin>/auth/callback --use sign-in-return`, then `bridge app default-return <origin>/auth/callback`. MCP: `update_app` with `defaultCallbackUri`.
 - **Sign-in methods** are the developer's choice: ask which they want before changing any. CLI: `bridge auth methods list`, then `bridge auth methods enable <method>` / `disable <method>` with `password`, `magicLink` or `passkeys`; `bridge auth config` shows the current setup. MCP: `get_auth_config`, `update_auth_methods`. Bridge refuses to switch off the last one.
 - **Passkeys** need every page address people sign in from registered as a `browser-origin`.
-- **Where people land after signing out** (optional): an address with the `sign-out` use (CLI `bridge app address add <url> --use sign-out`). Without one they land on the sign-in page.
+- **Where people land after signing out** (optional): an address with the `sign-out` use (CLI `bridge app address add <url> --use sign-out`; no MCP tool sets it, so with the MCP server alone leave it out, or use `auth={{ afterSignOut: '/goodbye' }}` on `<BridgeBootstrap>`). Without one they land on the sign-in page.
 
 The forms show exactly the methods the app's sign-in options list, so changing a method needs no code change.
 
@@ -26,7 +26,6 @@ The forms show a button for each provider that is on; there is no code to write.
 2. The command the developer runs, **Google, GitHub, LinkedIn, Facebook**: `--client-id <id> --client-secret <secret> --enable`.
 3. **Microsoft**: also `--who-can-sign-in any|work|personal|directory` (default any; `directory` takes `--directory <id or domain>`). In the Entra admin center: New registration with the matching account types, Redirect URI platform **Web**, the client secret's **Value** (not its ID), 24 months.
 4. **Apple**: `--client-id <Services ID> --team-id <Team ID> --key-id <Key ID> --private-key-file <AuthKey.p8>`, no secret. On the Services ID: Domains and Subdomains and the Return URL Bridge prints. Register the app's email sender in Apple's Sign in with Apple for Email Communication, or people who hide their email get no invites or sign-in links. Apple refuses localhost: use a deployed address.
-5. The developer clicks **Test** in the provider's panel (dashboard › Authentication › Login): one sign-in at the provider that shows what came back, signing nobody in.
 
 Rules the developer should know: Bridge links a provider to an existing account by email only when the provider proves the address; otherwise the person signs in their usual way once and the provider is added. A new person whose address the provider does not prove (Facebook, Microsoft personal and other companies' accounts) confirms it with Bridge's email link first.
 
@@ -80,7 +79,7 @@ The pages render inside the app's own layout, so they already take its navigatio
    <Route path="/auth/*" element={<BridgeAuthRoutes />} />
    ```
 
-   The forms are `SignInForm`, `SignUpForm`, `VerifyEmail`, `ForgotPassword`, `SetPassword`, `InviteLanding`, `WorkspaceChooser`, `MagicLinkLanding`, `PasskeySetupLanding`. Each takes `heading` (`null` for none), `headingSnippet` (a node), `messages`, `className` and `style`. `SignInForm` also takes `showSignupLink`, `signupHref`, `showForgotPassword`, `forgotPasswordHref`, `showLogo` and `onSignIn`. `SignUpForm`, `SetPassword` and `VerifyEmail` take `passwordStrength={false}` to leave out the strength meter; `PasswordStrength` is also exported for an app's own form.
+   The forms are `SignInForm`, `SignUpForm`, `VerifyEmail`, `ForgotPassword`, `SetPassword`, `InviteLanding`, `WorkspaceChooser`, `MagicLinkLanding`, `PasskeySetupLanding`. `SignInForm`, `SignUpForm`, `ForgotPassword` and `SetPassword` take `heading` (`null` for none); all but `WorkspaceChooser` take `headingSnippet` (a node); each takes `messages`, `className` and `style`. `SignInForm` also takes `showSignupLink`, `signupHref`, `showForgotPassword`, `forgotPasswordHref`, `showLogo` and `onSignIn`. `SignUpForm`, `SetPassword` and `VerifyEmail` take `passwordStrength={false}` to leave out the strength meter; `PasswordStrength` is also exported for an app's own form.
 4. **Headless**: your own screen on `getBridge()`, with `errorMessage(error, translator())` for Bridge's words:
 
    ```ts

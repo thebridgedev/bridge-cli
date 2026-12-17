@@ -25,7 +25,6 @@ The forms show a button for each provider that is on; there is no code to write.
 2. The command the developer runs, **Google, GitHub, LinkedIn, Facebook**: `--client-id <id> --client-secret <secret> --enable`.
 3. **Microsoft**: also `--who-can-sign-in any|work|personal|directory` (default any; `directory` takes `--directory <id or domain>`). In the Entra admin center: New registration with the matching account types, Redirect URI platform **Web**, the client secret's **Value** (not its ID), 24 months.
 4. **Apple**: `--client-id <Services ID> --team-id <Team ID> --key-id <Key ID> --private-key-file <AuthKey.p8>`, no secret. On the Services ID: Domains and Subdomains and the Return URL Bridge prints. Register the app's email sender in Apple's Sign in with Apple for Email Communication, or people who hide their email get no invites or sign-in links. Apple refuses localhost: use a deployed address.
-5. The developer clicks **Test** in the provider's panel (dashboard › Authentication › Login): one sign-in at the provider that shows what came back, signing nobody in.
 
 Rules the developer should know: Bridge links a provider to an existing account by email only when the provider proves the address; otherwise the person signs in their usual way once and the provider is added. A new person whose address the provider does not prove (Facebook, Microsoft personal and other companies' accounts) confirms it with Bridge's email link first.
 
@@ -55,7 +54,7 @@ export default function Auth() {
 
 Bridge's emails link to the email-links address with the token in the fragment (`https://app.example.com/auth#bridge=verify-email&token=…`); `<BridgeBootstrap>` sends the browser to the matching page, which takes the token and clears it from the address bar. The sign-in pages are always open, whatever the rules say; the proxy lets them through.
 
-Where people land: `auth={{ afterSignIn: '/dashboard' }}` on `<BridgeBootstrap>` (default `/`) when there is no page to return to; `afterSignOut` (default the sign-in page). The page to return to travels in `?redirectUri=`.
+Where people land: `auth={{ afterSignIn: '/dashboard' }}` on `<BridgeBootstrap>` (default `/`) when there is no page to return to; `afterSignOut` (default the app's sign-out address in Bridge, else the sign-in page). The page to return to travels in `?redirectUri=`.
 
 ## Match the app's design, always
 
@@ -97,7 +96,7 @@ The pages render inside the app's root layout, so they already take its navigati
    }
    ```
 
-   The forms are `SignInForm`, `SignUpForm`, `VerifyEmail`, `ForgotPassword`, `SetPassword`, `InviteLanding`, `WorkspaceChooser`, `MagicLinkLanding`, `PasskeySetupLanding`. Each takes `heading` (`null` for none), `headingSnippet` (a node), `messages`, `className` and `style`. `SignInForm` also takes `showSignupLink`, `signupHref`, `showForgotPassword`, `forgotPasswordHref`, `showLogo` and `onSignIn` (a function: client component). `SignUpForm`, `SetPassword` and `VerifyEmail` take `passwordStrength={false}` to leave out the strength meter; `PasswordStrength` is also exported for an app's own form.
+   The forms are `SignInForm`, `SignUpForm`, `VerifyEmail`, `ForgotPassword`, `SetPassword`, `InviteLanding`, `WorkspaceChooser`, `MagicLinkLanding`, `PasskeySetupLanding`. `SignInForm`, `SignUpForm`, `ForgotPassword` and `SetPassword` take `heading` (`null` for none); all but `WorkspaceChooser` take `headingSnippet` (a node); each takes `messages`, `className` and `style`. `SignInForm` also takes `showSignupLink`, `signupHref`, `showForgotPassword`, `forgotPasswordHref`, `showLogo` and `onSignIn` (a function: client component). `SignUpForm`, `SetPassword` and `VerifyEmail` take `passwordStrength={false}` to leave out the strength meter; `PasswordStrength` is also exported for an app's own form.
 4. **Headless**: your own client component on `getBridge()`, with `errorMessage(error, translator())` for Bridge's words:
 
    ```tsx
