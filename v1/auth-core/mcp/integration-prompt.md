@@ -1,6 +1,6 @@
 # Bridge for any JavaScript app — auth-core 1.0 (browser client)
 
-You are adding **The Bridge** to a JavaScript app that has no 1.0 framework plugin of its own (React, Vue, Angular, Next.js, plain TypeScript, anything that runs in a browser). Use `@nebulr-group/bridge-auth-core`, the client every 1.0 plugin builds on. For SvelteKit use `@nebulr-group/bridge-svelte@alpha` instead (`bridge guide svelte`), for a NestJS backend `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`). For your own server's token checks, read the server guide: `bridge guide javascript server`, or `get_integration_guide topic=server framework=javascript`.
+You are adding **The Bridge** to a JavaScript app that has no 1.0 framework plugin of its own (Vue, plain TypeScript, anything else that runs in a browser). Use `@nebulr-group/bridge-auth-core`, the client every 1.0 plugin builds on. For SvelteKit use `@nebulr-group/bridge-svelte@alpha` instead (`bridge guide svelte`), for a NestJS backend `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`), and for Next.js, React, Angular or Express their own 1.0 plugins (`bridge guide nextjs`, `bridge guide react`, `bridge guide angular`, `bridge guide express`). For your own server's token checks, read the server guide: `bridge guide javascript server`, or `get_integration_guide topic=server framework=javascript`.
 
 Before setting up flags, roles, plans or limits, read how they fit together: `bridge guide fit-together` (MCP: `get_integration_guide topic=fit-together`).
 
@@ -11,8 +11,6 @@ Before setting up flags, roles, plans or limits, read how they fit together: `br
 Two things are not flags: **numbers** are plan limits (`bridge.quota(metric)` in the browser, a usage hold on the server), and **permission on one specific record** stays in app code ("only the author edits their post").
 
 The server enforces, with the backend plugin or `@nebulr-group/bridge-auth-core/server`; the browser shows or hides. Gate the page in the browser **and** the endpoint on the server with the same flag.
-
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project and fix what it lists.
 
 ## 1. Install (1.0 is in alpha)
 
@@ -181,25 +179,6 @@ bridge.live.status.subscribe((status) => {}); // 'connecting' | 'open' | 'pollin
 
 A notice says what changed, never the data: read it again. Flags, quotas and the session already follow Live by themselves.
 
-## 10. Verify
+## 10. Tell the developer
 
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The app builds (`npm run build`) and its tests pass.
-2. `npx @nebulr-group/bridge-cli@alpha check gates`: nothing listed.
-3. `bridge app address list`: the browser origin, the email-links page and any sign-in or checkout return are there.
-4. `bridge flag get <key>` for each flag the app reads: it exists and its rule names the privilege or plan feature you meant.
-5. When the app sells plans: `bridge plan list` (plans, prices, trials, features) and `bridge stripe status`.
-6. With a backend: call a gated endpoint without a token (refused) and over the limit (402, the plan-limit body).
-
-### Browser checks
-
-1. Sign up with a new address, open the verification email, land signed in.
-2. Sign out, sign in again; reload: still signed in.
-3. A flagged link or page shows for someone the rule includes and is hidden for someone it does not.
-4. When the app sells plans: the plan page lists the plans; a paid plan opens Stripe Checkout; a test payment returns to the app on the new plan; a cancelled checkout returns unchanged.
-5. At a plan limit, the button is disabled or the upgrade offer shows.
-
-Heads up: not verified in a browser — when you could not run the browser checks, say exactly that on the first line of your summary, then which ones the developer must run. Give the success message (`bridge guide integration-success`) only when every check passed.
+Give the success message: `bridge guide integration-success` (MCP: `get_integration_guide` topic `integration-success`).

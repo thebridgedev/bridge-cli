@@ -56,11 +56,6 @@ Match the app's design without asking, and say which rung you stopped at.
 | The tokens, the frame, every token's name | `get_integration_guide` (topic `branding`, framework `svelte`) | `bridge guide svelte branding` |
 | The hosted page, only when asked for | `update_branding` | `bridge branding update --primary-btn-bg … --font-family … --border-radius …` |
 
-## Prove it
-
-1. Open the sign-in page, the subscription page and the team page in the running app next to one of the app's own pages: buttons, inputs, font, corners and the page frame match, in light and dark mode if the app has both. No Bridge indigo is left. This is a browser check: without a browser tool, list it for the developer and start the summary with "Heads up: not verified in a browser".
-2. Ask the developer to trigger a password reset for their own account: the email arrives from the agreed sender, in the app's name, and its link opens the app.
-
 ## Where this connects
 
 - **Login:** the sign-in pages this guide styles.

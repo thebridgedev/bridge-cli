@@ -134,27 +134,6 @@ Write plain CSS outside any `@layer`, against Bridge's classes and data attribut
 
 Tailwind classes passed in a Bridge component's `class` prop lose wherever Bridge sets the same property (Tailwind's layers come before `bridge`): use plain CSS there. Never copy Bridge's components into the app or edit their internals. For a different page layout use the `frame` and `heading` snippets of `<BridgeAuthRoutes>` and `<BridgeBillingRoutes>`, or take over one page (`bridge guide svelte sdk-auth`). If the app needs something every app would want and no token has it, tell the developer it is missing rather than overriding Bridge's internals.
 
-## Step 4: check it
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes.
-2. Every `--bridge-*` name you set is in the table above (a misspelt token is silently ignored).
-3. The tokens sit in a stylesheet the root layout imports, outside any `@layer`, and Bridge's styles import is still there.
-
-### Browser checks
-
-Open each page next to one of the app's own pages, signed out and then signed in:
-
-1. `/auth/sign-in` and `/auth/sign-up`: the background, font, primary button, inputs, borders and corners match the app's own forms; in dark mode the inputs are dark too.
-2. `/subscription/plan`: the plan cards use the app's surfaces, borders, corners and shadows.
-3. The team page (`<TeamPanel>`): the tabs, the table, the buttons and the invite dialog match.
-4. No Bridge indigo is left, and nothing looks borrowed.
-
-When a check was not run, the summary starts with "Heads up: not verified in a browser" and lists it for the developer.
-
 ## Common mistakes
 
 - Leaving Bridge's default indigo in an app that has its own primary colour.

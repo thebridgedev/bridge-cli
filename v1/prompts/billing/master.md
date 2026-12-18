@@ -2,11 +2,11 @@
 
 You are integrating **Bridge billing** into a user's application, on the new Bridge and its 1.0 plugins: plans with prices and trials, Stripe Checkout, the subscription pages and the paywall, notices for trials and failed payments, and plan limits enforced on the server.
 
-> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule; the last verification step runs `npx @nebulr-group/bridge-cli@alpha check gates`.
+> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
 
-This prompt is framework-agnostic. It orchestrates discovery, the pricing model and verification; the install commands and code live in the per-framework guides fetched in Step 4.
+This prompt is framework-agnostic. It orchestrates discovery and the pricing model; the install commands and code live in the per-framework guides fetched in Step 4.
 
-> **This is the 1.0 line.** The subscription pages come from `@nebulr-group/bridge-svelte@alpha`; limits are enforced on the server with `@nebulr-group/bridge-nestjs@alpha` or `@nebulr-group/bridge-auth-core@alpha` (`/server`). Each needs one setting, the app's issuer, and a server that counts usage also needs an app key (`BRIDGE_APP_KEY`). React, Next.js, Angular and Express have no 1.0 plugin yet: tell the developer.
+> **This is the 1.0 line.** The subscription pages come from `@nebulr-group/bridge-svelte@alpha`; limits are enforced on the server with `@nebulr-group/bridge-nestjs@alpha` or `@nebulr-group/bridge-auth-core@alpha` (`/server`). Each needs one setting, the app's issuer, and a server that counts usage also needs an app key (`BRIDGE_APP_KEY`). Next.js, React, Angular and Express have 1.0 plugins too (`@nebulr-group/bridge-nextjs` (Next.js), `@nebulr-group/bridge-react` (React), `@nebulr-group/bridge-angular` (Angular) and `@nebulr-group/bridge-express` (Express)), each with its own billing guide.
 
 > **Related master prompts:** billing belongs to a workspace, so it needs sign-in. If the app has no Bridge sign-in yet, run `bridge guide` first, then come back here.
 
@@ -23,10 +23,11 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 | Add or change one price | `set_plan_price` | `bridge plan price set <plan> "<amount> <CURRENCY>/<interval>"` |
 | Add or change a limit | `set_plan_quota` | `bridge plan limit set <plan> <metric>=<n>` |
 | A per-unit price above an included amount | `set_plan_quota` (`policy: metered`) | `bridge plan usage-price set <plan> "<metric> <amount> <CURRENCY>/<interval> included <n>"` |
-| What the app counts, with its kind | `list_plan_quotas` | `bridge metric list`, `bridge metric set <key> --kind counter\|gauge` |
+| What the app counts, with its kind | `list_plan_quotas`, `set_plan_quota` (`kind`) | `bridge metric list`, `bridge metric set <key> --kind counter\|gauge` |
+| The server's app key | `create_integration_key_code`, then run the command it returns | `bridge key code`, then run the command it prints |
 | A feature a plan sells | `add_plan_feature` | `bridge plan feature add <plan> <key>=<name>` |
 | Is Stripe connected? | `get_stripe_status` | `bridge stripe status` |
-| Connect Stripe (test mode) | `setup_payments` | `bridge stripe connect` |
+| Connect Stripe (test mode) | — (the developer, in the Bridge dashboard; the keys never go through you) | — (the developer runs `bridge stripe connect` in their own terminal) |
 | Where payers return after checkout | `update_app` (`checkoutReturnUrl`) | `bridge billing settings --return-url <url>` |
 | This prompt | `get_integration_guide` (topic `billing-master`) | `bridge guide billing` |
 | The per-framework billing guide (Step 4) | `get_integration_guide` (topic `billing`) with the framework | `bridge guide billing --framework <name>` |
@@ -37,7 +38,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 Scan the current directory and its immediate subdirectories for `package.json` files. For each one:
 
 1. **Package manager** from the lock file (`bun.lock` → `bun`, `pnpm-lock.yaml` → `pnpm`, `yarn.lock` → `yarn`, else `npm`).
-2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS; `next`, `react`, `@angular/core`, `express` → no 1.0 plugin yet (say so); any other JavaScript server → auth-core (`bridge guide javascript server`).
+2. **Framework**: `@sveltejs/kit` → SvelteKit; `@nestjs/core` → NestJS; `next` → Next.js (check it before `react`); `react` → React; `@angular/core` → Angular; `express` → Express (backend); any other JavaScript server → auth-core (`bridge guide javascript server`).
 3. **Bridge sign-in installed?** `@nebulr-group/bridge-svelte` at `1.0.0-alpha.*` or later, with `bridgeBootstrap()` in `src/routes/+layout.ts`. If not, stop and run `bridge guide` first. A version below `1.0.0` is the 0.x line, which does not work with the new Bridge.
 4. **Billing already wired?** The subscription pages are served (`src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`) and `bridge plan list` returns at least one plan. If billing looks complete, go to **Step 1b**.
 5. **Existing billing system?** `stripe`, `@stripe/*`, `paddle-*`, `lemon-squeezy`, `chargebee`: name any found.
@@ -49,9 +50,9 @@ Scan the current directory and its immediate subdirectories for `package.json` f
 - The subscription pages are served (the file above)
 - `<BillingNotice />` in the root layout, so trial ends and failed payments are shown
 - Every code path that creates a limited or counted thing holds the limit: each HTTP handler (NestJS: `@RequireQuota`; SvelteKit or another server: `usage.hold` on the auth-core server client), and also each MCP tool, job, queue worker or webhook that creates one (`usage.hold` on the auth-core server client). Search the code for every place that saves the thing, not only the routes
-- The server's `BRIDGE_APP_KEY` holds the privilege `billing.usage:write` (`bridge key list`)
+- The server's `BRIDGE_APP_KEY` holds the privilege `billing.usage:write` (`bridge key list`, MCP `list_api_tokens`: each key's privileges, never its secret)
 
-**Decision:** fully wired → skip to **Step 5** and verify; partly wired → tell the user exactly what's missing and add only that; plans missing → continue from Step 3.
+**Decision:** fully wired → nothing to add: skip to **Step 5**; partly wired → tell the user exactly what's missing and add only that; plans missing → continue from Step 3.
 
 ## Step 2 — Present findings and confirm
 
@@ -117,14 +118,13 @@ If there are no limits or features, those tables are empty: skip their commands 
 
 ## Step 3b — Connect Stripe, then create the plans
 
-Paid prices are created in Stripe as they are saved, so connect Stripe first:
+Paid prices are created in Stripe as they are saved, so connect Stripe first. `bridge stripe status` (MCP: `get_stripe_status`) says whether it is connected. If not, the developer connects it: Stripe's keys are theirs (from `dashboard.stripe.com/apikeys`) and never go through you. Tell them to enter them in the Bridge dashboard, or to run this in their own terminal, which asks for the test secret key (`sk_test_…`) without echo:
 
 ```bash
-bridge stripe status
 bridge stripe connect --publishable-key pk_test_…
 ```
 
-`bridge stripe connect` asks for the test secret key (`sk_test_…`) without echo (or reads it with `--secret-key-stdin`). The keys are the developer's, from `dashboard.stripe.com/apikeys`: ask for them, never invent or reuse one. It needs a recent sign-in; the CLI says so when the session is older.
+Never ask for a key; if they paste one into the chat, don't use it. Go on once Stripe shows as connected.
 
 Then the metrics, and each plan in one command, from the confirmed tables:
 
@@ -139,18 +139,17 @@ bridge plan create pro --name "Pro" \
   --feature analytics=Analytics \
   --limit projects=50 \
   --usage-price "exports 0.05 USD/month included 100"
-bridge plan list
 ```
 
 A paid plan needs `--trial-days <n>` (add `--card-required` to ask for a card up front) or `--no-trial`: without one the command stops and asks (`DECISION_NEEDED`), and nothing is created. To change one entry later: `bridge plan price set`, `bridge plan limit set`, `bridge plan feature add`, `bridge plan usage-price set`; `bridge plan update <key>` with a list replaces that whole list.
 
-**The server's app key.** The server holds and counts usage with `BRIDGE_APP_KEY`, and the key needs the privilege `billing.usage:write`. Make it with the privilege, or every limited call fails with `503` ("could not be checked"):
+**The server's app key.** The server holds and counts usage with `BRIDGE_APP_KEY`. Get it with a one-time code: `create_integration_key_code` (MCP) or `bridge key code` (CLI) returns the code and the exact command to run in the server project's root folder:
 
 ```bash
-bridge key create --name "api server" --privilege billing.usage:write
+npx @nebulr-group/bridge-cli@<version> key save --code <code> --server <bridge>
 ```
 
-Add `--privilege flags.discoveries:write` too if the server reads flags with the key. A key's privileges are set when it is made: to add one, make a new key, put it in the server's secrets and revoke the old one (`bridge key revoke <id>`). The secret is shown once; write it straight into the server's `.env`, never print it.
+Run the command as it was returned. It writes `BRIDGE_APP_KEY` into the project's env file (readable only by its owner, kept out of git) and prints only "saved". The key holds what a working integration needs, `billing.usage:write` and reading flags included. Never read the env file or print the key.
 
 **Where the limit is enforced: on the server, where the action happens.** Bridge counts the usage your server reports and knows each plan's limit; the server holds a unit before it does the thing, and refuses at the limit with `402`. NestJS: `@RequireQuota('exports')` on the handler (a counter), `@RequireQuota('projects', { current })` with `@SyncQuota('projects', { current })` on delete (a gauge). SvelteKit `+server.ts` or another JavaScript server: the auth-core server client's `usage.hold(actor, metric, …)`.
 
@@ -164,9 +163,8 @@ The browser shows the numbers and the upgrade dialog from the same limit, and ne
 |-----------|---------|
 | SvelteKit (the pages, the paywall, the notices) | `bridge guide billing --framework svelte` |
 | NestJS (limits and plan features on the server) | `bridge guide billing --framework nestjs` |
+| Next.js, React, Angular, Express | `bridge guide billing --framework nextjs` (or `react`, `angular`, `express`) |
 | Any other JavaScript app | `bridge guide javascript`, `bridge guide javascript server` |
-
-For React, Next.js, Angular or Express the command says there is no 1.0 plugin yet; tell the user, don't improvise.
 
 Wire the frontend first, then the backend. **When the per-framework guide is done, return here and continue with Step 4b.**
 
@@ -176,46 +174,19 @@ A signed-in workspace whose plan does not allow using the app is sent to the pla
 
 **The server enforces it too.** The paywall in the browser stops nobody who calls the API directly, so every backend checks the same flag on each handler a workspace needs a plan for (at least each one that holds a limit). NestJS: `@RequireFlag('bridge-app-active')` on the handler, or `@RequireFlag({ all: ['bridge-app-active', '<its flag>'] })` when it has a flag of its own (the NestJS billing guide shows it); a workspace with no plan is refused `402 FEATURE_NOT_IN_PLAN`. SvelteKit `+server.ts` or another JavaScript server: `(await bridge.flags.forRequest(request)).enabled('bridge-app-active')` on the auth-core server client before the handler does anything, and answer `402` when it is off.
 
-- Confirm the per-framework guide mounted the subscription pages. Do **not** create a separate welcome page on your own.
+- The per-framework guide mounts the subscription pages. Do **not** create a separate welcome page on your own.
 - A dedicated onboarding page such as `/welcome` is a product choice: **ask the developer**. Only if they say yes, add it as the per-framework guide shows and point `billing: { paywall: '/welcome' }` at it.
 - If the developer does **not** want a forced paywall: `billing: { paywall: false }` in `bridgeBootstrap()`. The subscription pages still work for self-serve upgrades.
 
-## Step 5 — Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. **Build**: the project's build command passes, with no TypeScript or import errors
-2. **Plans**: `bridge plan list` shows exactly the confirmed tables: names, prices (a plan with monthly and yearly pricing is one plan with two prices), trials, features and limits
-3. **Stripe**: `bridge stripe status` says Stripe is connected
-4. **The server refuses at the limit** (when a backend was wired): call the limited handler with curl and a signed-in person's token until the limit; the next call answers `402 QUOTA_EXCEEDED` (`metric`, `used`, `limit`); a person whose workspace has no plan is refused `402` on the first call. Do the same through every other path that creates the thing (an MCP tool, the app's CLI): at the limit it is refused too, and nothing is saved
-5. **App key**: `bridge key list` shows the server's key with `billing.usage:write`; the server's log has no "needs the privilege" warning after a limited call
-6. **Plan-sold features**: `bridge flag get <key>` for each flag ruled on a plan feature shows `bridge:billing.entitlement.<feature> eq true`
-7. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in the project: every direct role, privilege, plan or plan-feature check it lists becomes a flag. Run it again until it is clean
-
-### Browser checks
-
-1. The subscription page (`/subscription`) shows the plans with their prices; a plan with a monthly and a yearly price is one card with both intervals
-2. Choosing the free plan changes the plan at once, with no checkout
-3. Choosing a paid plan opens Stripe Checkout
-4. A test payment (card `4242 4242 4242 4242`) returns to the subscription page on the new plan; a cancelled checkout returns too
-5. The paywall (unless opted out): a new workspace with no plan lands on `/subscription/plan` (or the developer's `/welcome`) and can't reach the app until it picks one
-6. At a limit (when a backend was wired): the action in the app opens the upgrade dialog naming the metric
-
-A SvelteKit 1.0 app runs with `ssr = false`: its HTML is an empty shell, so curl cannot stand in for these. Stripe's checkout page may refuse an automated browser; that one check then goes to the developer.
-
-If a terminal check fails, diagnose and fix before moving on.
-
-## Step 6 — Tell the developer what they just got
+## Step 5 — Tell the developer what they just got
 
 **Do not skip this step.** Fetch the integration success guide (MCP: `get_integration_guide` topic `integration-success`; CLI: `bridge guide integration-success`) and output its MESSAGE 2 (plans, billing or plan limits), personalised. The very first character of your response must be `█`, unless the next rule applies.
 
-- **When a check failed or was not run** (any browser check you could not run yourself), the first line is "Heads up: not verified in a browser", naming those checks, then the banner. Never print the banner alone over checks nobody ran.
+- **When a step did not go through** (the build or an install failed, say), the first line is a "Heads up:" line naming it, then the banner.
 - Fill every `[placeholder]` by the guide's substitution rules: the plan keys, the subscription route, the paywall, the plan limits and where each is enforced. Count `[footprint]` from your record of each edit, never estimate; pick `[see-every-change]` from the git state you noted in Step 1; give each line of `[what-i-changed]` its size in changes. Plans, prices and Stripe settings made through the CLI or MCP are app settings, not code
 - Output MESSAGE 2 only: never the `WHICH MESSAGE TO SHOW` part, the MESSAGE headings or the substitution guide
 
-## Step 7 — Offer follow-on tracks
+## Step 6 — Offer follow-on tracks
 
 - **Limits on the server**: if the backend was not wired in this session, `bridge guide billing --framework nestjs` (one decorator per handler)
 - **Limits in the UI**: the upgrade dialog already opens on the server's `402`; `<QuotaGate>` around a button and `useQuota` for "8 of 10" are in the SvelteKit billing guide

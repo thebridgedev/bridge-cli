@@ -4,7 +4,7 @@ You are adding sign-in to a SvelteKit app with `@nebulr-group/bridge-svelte` 1.0
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** Who may see a page, a link or a button is a flag's rule (a privilege, a plan feature or a rollout), never a role or privilege check written into the app. Signed in or not is the one thing the route rules decide themselves (`public: true`). The browser shows or hides; your server checks the token on every call (`bridgeHandle` from `@nebulr-group/bridge-svelte/server`). Run `npx @nebulr-group/bridge-cli@alpha check gates` before calling the work done.
+**Every gate in app code is a flag.** Who may see a page, a link or a button is a flag's rule (a privilege, a plan feature or a rollout), never a role or privilege check written into the app. Signed in or not is the one thing the route rules decide themselves (`public: true`). The browser shows or hides; your server checks the token on every call (`bridgeHandle` from `@nebulr-group/bridge-svelte/server`).
 
 ## Before you start: the app's settings in Bridge
 
@@ -23,7 +23,6 @@ The forms show a button for each provider that is on; there is no code to write.
 2. The command the developer runs, **Google, GitHub, LinkedIn, Facebook**: `--client-id <id> --client-secret <secret> --enable`.
 3. **Microsoft**: also `--who-can-sign-in any|work|personal|directory` (default any; `directory` takes `--directory <id or domain>`, for the developer's own company only). In the Entra admin center: New registration with the matching account types, Redirect URI platform **Web**, the client secret's **Value** (not its ID), 24 months. Errors such as AADSTS50011 (return address not registered) and AADSTS7000222 (secret expired) are named on the sign-in page.
 4. **Apple**: `--client-id <Services ID> --team-id <Team ID> --key-id <Key ID> --private-key-file <AuthKey.p8>`, no secret. On the Services ID: Domains and Subdomains and the Return URL Bridge prints. Register the app's email sender in Apple's Sign in with Apple for Email Communication, or people who hide their email get no invites or sign-in links. Apple refuses localhost: test on stage.
-5. The developer clicks **Test** in the provider's panel (dashboard › Authentication › Login): one sign-in at the provider that shows what came back, signing nobody in.
 
 Rules the developer should know: Bridge links a provider to an existing account by email only when the provider proves the address; otherwise the person signs in their usual way once and the provider is added. A new person whose address the provider does not prove (Facebook, Microsoft personal and other companies' accounts) confirms it with Bridge's email link first. The full steps are in the learning docs: `learning/social-sign-in/social-sign-in.md`.
 
@@ -114,7 +113,6 @@ export const load = bridgeBootstrap({ hosted: {} });
 - `/auth/sign-in` then sends people to the page Bridge hosts for the app, and `/auth/callback` finishes the sign-in when they come back and goes on to where they were going. The other `/auth` pages keep working.
 - Register the return: `bridge app address add <origin>/auth/callback --use sign-in-return` (MCP: `add_redirect_uri`), and the page's origin as a `browser-origin`, for dev and production. `hosted: { redirectUri }` picks another registered return; `hosted: { linkAddress }` where email links sent on the way go (default Bridge's hosted page).
 - The hosted page is styled with the app's branding stored in Bridge, not the `--bridge-*` tokens: `bridge branding update` (MCP: `update_branding`), with the app's colours and font.
-- Browser check: a protected page sends a signed-out visitor to Bridge's hosted page, and back to that page, signed in, through `/auth/callback`.
 
 ## Signed in, signing out, switching workspace
 
@@ -160,30 +158,11 @@ The "Confirm it is you" dialog, rendered by `<BridgeBootstrap>`, asks once and r
 
 `bridgeBootstrap({ storage: 'memory' })` keeps the session in the page's memory only; a reload signs in again. The default `'local'` keeps it in `localStorage`. Choose memory only when the developer asks.
 
-## Checklist
+## In short
 
-- [ ] One `src/routes/auth/[...bridge]/+page.svelte` with `<BridgeAuthRoutes />`, no other page under it that only renders a Bridge form
-- [ ] The email-links address is `<origin>/auth` (or the moved `auth.base`), for dev and production
-- [ ] The sign-in methods are the developer's choice (`bridge auth methods list`)
-- [ ] The pages match the app's design through tokens (`bridge guide svelte branding`)
-- [ ] Sign-out uses `<SignOutButton>`; actions that want a recent sign-in use `withRecheck`
-- [ ] In-app sign-in, unless the developer asked for the hosted page (then `hosted: {}` and `<origin>/auth/callback` registered as a sign-in return)
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes.
-2. `bridge auth config` lists the methods the developer chose; `bridge app address list` shows the browser-origin and email-links addresses.
-3. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. A protected page sends a signed-out visitor to `/auth/sign-in`, and back to that page after signing in.
-2. The developer signs up once at `/auth/sign-up` with a real address, opens the email, and lands signed in. Do not create test users.
-3. "Forgot password" sends a link that lands on `/auth/set-password`.
-4. Sign out lands on the sign-in page; `/auth/not-a-page` shows the app's 404.
-
-If a step fails, `bridge event auth-attempts --user <their email>` (MCP: `debug_auth_issue`) gives the reason and the fix. When a check was not run, the summary starts with "Heads up: not verified in a browser".
+- One `src/routes/auth/[...bridge]/+page.svelte` with `<BridgeAuthRoutes />`, no other page under it that only renders a Bridge form
+- The email-links address is `<origin>/auth` (or the moved `auth.base`), for dev and production
+- The sign-in methods are the developer's choice
+- The pages match the app's design through tokens (`bridge guide svelte branding`)
+- Sign-out uses `<SignOutButton>`; actions that want a recent sign-in use `withRecheck`
+- In-app sign-in, unless the developer asked for the hosted page (then `hosted: {}` and `<origin>/auth/callback` registered as a sign-in return)

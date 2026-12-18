@@ -44,10 +44,22 @@
       "billing",
       "team",
       "branding"
+    ],
+    "angular": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
+    ],
+    "express": [
+      "integration",
+      "auth",
+      "feature-flags",
+      "billing",
+      "team"
     ]
   },
-  "noPluginYet": [
-    "angular",
-    "express"
-  ]
+  "noPluginYet": []
 }

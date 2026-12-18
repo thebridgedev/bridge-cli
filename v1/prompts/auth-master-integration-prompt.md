@@ -2,13 +2,13 @@
 
 You are integrating **The Bridge** (sign-in, workspaces and teams, roles, plans, feature flags) into a user's application, on the new Bridge and its 1.0 plugins. Your job is to detect the project structure, identify the technologies, and apply the right per-framework guide for each.
 
-> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule; the last verification step runs `npx @nebulr-group/bridge-cli@alpha check gates`.
+> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
 
-This prompt is framework-agnostic. It orchestrates discovery, confirmation and verification; the install commands, file shapes and code live in the per-framework guides fetched in Step 4.
+This prompt is framework-agnostic. It orchestrates discovery and confirmation; the install commands, file shapes and code live in the per-framework guides fetched in Step 4.
 
-> **This is the 1.0 line.** The new Bridge works with the 1.0 plugins only, published on the `alpha` tag while 1.0 is in alpha: `@nebulr-group/bridge-svelte@alpha` (SvelteKit), `@nebulr-group/bridge-nestjs@alpha` (NestJS) and `@nebulr-group/bridge-auth-core@alpha` (any other JavaScript app). Never install them from `latest`: that is the 0.x line, which talks to the old Bridge and fails here. Each plugin needs **one setting, the app's issuer**; there is no app id setting and no API address.
+> **This is the 1.0 line.** The new Bridge works with the 1.0 plugins only, published on the `alpha` tag while 1.0 is in alpha: `@nebulr-group/bridge-svelte@alpha` (SvelteKit), `@nebulr-group/bridge-nestjs@alpha` (NestJS), `@nebulr-group/bridge-nextjs@alpha` (Next.js), `@nebulr-group/bridge-react@alpha` (React), `@nebulr-group/bridge-angular@alpha` (Angular), `@nebulr-group/bridge-express@alpha` (Express) and `@nebulr-group/bridge-auth-core@alpha` (any other JavaScript app). Never install them from `latest`: that is the 0.x line, which talks to the old Bridge and fails here. Each plugin needs **one setting, the app's issuer**; there is no app id setting and no API address.
 >
-> **React, Next.js, Angular and Express have no 1.0 plugin yet.** Do not build on their 0.x plugins: tell the developer, and offer auth-core (`bridge guide javascript`) for a JavaScript app, or wait for the plugin.
+> **Next.js, React, Angular and Express have 1.0 plugins too.** Use them, never their 0.x versions from `latest`.
 
 > **Related master prompts:** if the user asked for flags or billing specifically (not sign-in), route them:
 > - Feature flags only → `bridge guide flags`
@@ -27,18 +27,16 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or run every c
 | What Bridge does, to relay to the developer | `get_started` | `bridge guide orientation` |
 | Read the app: issuer, addresses (Step 3) | `get_app`, `get_environment_info` (`issuer`) | `bridge app get` |
 | Read the sign-in methods (Step 3) | `get_auth_config` | `bridge auth config` |
-| Write the issuer into `.env` and add the dev address (Step 3b) | `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
+| Write the issuer into `.env` and add the dev address (Step 3b) | `get_environment_info` (`issuer`; you write it into `.env`), `update_app` (`allowedOrigins`, `uiUrl`) | `bridge app setup --url <dev address>` |
 | Give the app its default sign-in return (Step 3b) | `update_app` (`defaultCallbackUri`: `<dev address>/auth/callback`) | `bridge app address add <dev address>/auth/callback --use sign-in-return`, then `bridge app default-return <dev address>/auth/callback` |
 | Add one more address (Step 3b) | `update_app` (`allowedOrigins` replaces the whole list: send every origin) | `bridge app address add <url> --use browser-origin` / `--use email-links` |
 | This prompt | `get_integration_guide` (topic `master`) | `bridge guide` |
 | A per-framework guide (Step 4) | `get_integration_guide` (topic `integration`, then `auth`) with the framework | `bridge guide <framework>`, then `bridge guide <framework> sdk-auth` |
-| Check the project's settings against the app (Step 6) | `diagnose_integration` | `bridge doctor` |
-| Why the developer's own sign-in failed (Step 6) | `debug_auth_issue` with their email | `bridge event auth-attempts --user <email>` |
 | Roles and flags for route protection (Step 5) | `list_roles`, `list_feature_flags` | `bridge role list`, `bridge flag list` |
 
 ---
 
-**At the end of this integration you will output a success message** (Step 6b): MESSAGE 1 of the integration success guide. It opens with the Bridge banner, says what now works, then what you did, Bridge's footprint in the code and every change.
+**At the end of this integration you will output a success message** (Step 6): MESSAGE 1 of the integration success guide. It opens with the Bridge banner, says what now works, then what you did, Bridge's footprint in the code and every change.
 
 As you work through the steps below, track the following so you have it ready:
 - **`[project-name]`**: folder name and/or `package.json` name for each project integrated
@@ -61,7 +59,10 @@ Scan the current directory and its immediate subdirectories for `package.json` f
 2. **Detect the framework** (from `dependencies` + `devDependencies`):
    - `@sveltejs/kit` → **SvelteKit** (1.0 plugin: `bridge guide svelte`)
    - `@nestjs/core` → **NestJS** (1.0 plugin: `bridge guide nestjs`)
-   - `next`, `react`, `@angular/core`, `express` → **no 1.0 plugin yet**: say so (see the note at the top) and offer auth-core, `bridge guide javascript`
+   - `next` → **Next.js** (1.0 plugin: `bridge guide nextjs`); check it before `react`, which a Next.js app also has
+   - `react` → **React** (1.0 plugin: `bridge guide react`)
+   - `@angular/core` → **Angular** (1.0 plugin: `bridge guide angular`)
+   - `express` → **Express** (backend; 1.0 plugin: `bridge guide express`)
    - any other JavaScript app (Vite, a plain Node server, a worker) → **auth-core**: `bridge guide javascript` (browser) and `bridge guide javascript server`
 
 3. **Detect existing auth** (from `dependencies` + `devDependencies`):
@@ -79,13 +80,13 @@ Scan the current directory and its immediate subdirectories for `package.json` f
 Don't guess from the dependency alone: audit the wiring with the per-framework guide, which lists the exact files the framework needs.
 
 ```
-bridge guide <framework>              # the setup and its checklist
+bridge guide <framework>              # the setup
 bridge guide <framework> sdk-auth     # the sign-in pages (SvelteKit)
 ```
 
 **General decision matrix:**
 
-- **Wiring complete and the sign-in pages are served** → Bridge is integrated. Skip to **Step 6** and verify.
+- **Wiring complete and the sign-in pages are served** → Bridge is integrated: nothing to add. Skip to **Step 6**.
 - **Bootstrap wiring complete but the sign-in pages are missing** → partly integrated: without them the email links (finishing a sign-up, resetting a password, invites) land on a 404. On SvelteKit the fix is one file, `src/routes/auth/[...bridge]/+page.svelte` rendering `<BridgeAuthRoutes />`. Add only what is missing.
 - **Bootstrap wiring incomplete** → complete the setup (Step 4).
 - **Bridge is not installed** → Steps 2–6.
@@ -99,7 +100,6 @@ When you find missing pieces, name each one to the user and what it breaks ("the
 - **One project:** integrate it. Do not ask which.
 - **Several projects:** ask once which to integrate ("I found a SvelteKit app in `./web` and a NestJS API in `./api`: set up both?").
 - **Existing auth** (Bridge 0.x, nblocks or a third-party library): say so in one line and what will happen to it.
-- **A framework with no 1.0 plugin:** say so in one line, and what you propose instead.
 
 **Sign-in (frontend projects only).** Sign-in happens inside the app: the plugin serves the sign-in, sign-up, email-link and password pages on the app's own `/auth` routes, inside its own layout, styled to match the app's existing design (Step 4). There is nothing to choose. (If the developer explicitly asks for Bridge's hosted sign-in page, respect that: the per-framework sign-in guide has hosted mode.)
 
@@ -149,7 +149,6 @@ bridge app default-return <dev address>/auth/callback
 ```bash
 bridge app address add https://app.example.com --use browser-origin
 bridge app address add https://app.example.com/auth --use email-links
-bridge app address list
 ```
 
 Why each matters (for you): without the browser origin Bridge refuses the page's calls; without the email-links address the links in Bridge's emails (finishing a sign-up, resetting a password, an invite) have nowhere to land, and sending an invite is refused. A NestJS backend needs no address: it reads the same issuer, as `BRIDGE_ISSUER`.
@@ -165,21 +164,24 @@ For each confirmed project, fetch the framework's guide.
 | SvelteKit | `bridge guide svelte` | `bridge guide svelte sdk-auth`, `bridge guide svelte branding` |
 | NestJS (backend) | `bridge guide nestjs` | `bridge guide nestjs auth` |
 | Any other JavaScript app | `bridge guide javascript` | `bridge guide javascript server` for its server |
-| React, Next.js, Angular, Express | no 1.0 plugin yet | `bridge guide react` (and the others) says what to use instead |
+| Next.js | `bridge guide nextjs` | `bridge guide nextjs sdk-auth`, `bridge guide nextjs branding` |
+| React | `bridge guide react` | `bridge guide react sdk-auth`, `bridge guide react branding` |
+| Angular | `bridge guide angular` | the guide names its sign-in and look pages |
+| Express (backend) | `bridge guide express` | the guide names its sign-in page |
 
-**Match the app's design.** The sign-in pages render inside the app, so they must look like the rest of it, not like Bridge's defaults. Before you finish, read the app's existing styles (global CSS, CSS variables, Tailwind theme, the font it loads, an existing button and input) and set the `--bridge-*` design tokens from them in the app's own stylesheet; if the app wraps its pages in a card or shell, give the sign-in pages the same frame. `bridge guide svelte branding` has the mapping and every token. Ask for colours only when the project has no styles of its own.
+**Match the app's design.** The sign-in pages render inside the app, so they must look like the rest of it, not like Bridge's defaults. Read the app's existing styles first (global CSS, CSS variables, Tailwind theme, the font it loads, an existing button and input) and set the `--bridge-*` design tokens from them in the app's own stylesheet; if the app wraps its pages in a card or shell, give the sign-in pages the same frame. `bridge guide svelte branding` has the mapping and every token. Ask for colours only when the project has no styles of its own.
 
 Follow the per-framework guide. Pass these values from Step 3:
 - the **issuer**: the same for every project of the app. SvelteKit reads `PUBLIC_BRIDGE_ISSUER` (on SvelteKit 3, declared in `src/env.ts`, as the guide shows), NestJS reads `BRIDGE_ISSUER`, auth-core takes it as `createBridge({ issuer })`
 - the **package manager**: detected in Step 1, for every install command
 
-**What the handover looks like.** The guides are short because the plugins serve their own pages. On SvelteKit the whole sign-in integration is the issuer in `.env`, `src/routes/+layout.ts` (`export const ssr = false; export const load = bridgeBootstrap({ rules })`), `src/routes/+layout.svelte` (the styles import and `<BridgeBootstrap>`), and one file for every sign-in page, `src/routes/auth/[...bridge]/+page.svelte` rendering `<BridgeAuthRoutes />`. With plans, one more file serves the subscription pages: `src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`. On NestJS it is `BridgeModule.forRoot({ guard: { global: true } })` in `AppModule` and `BRIDGE_ISSUER` in the environment. Do not write sign-in, sign-up or password pages by hand, and no fetch helper for tokens (`bridgeFetch` adds the token). `bridge guide mechanisms` explains the levels and customisation rungs if the developer asks for more.
+**What the handover looks like.** The guides are short because the plugins serve their own pages. On SvelteKit the whole sign-in integration is the issuer in `.env`, `src/routes/+layout.ts` (`export const ssr = false; export const load = bridgeBootstrap({ rules })`), `src/routes/+layout.svelte` (the styles import and `<BridgeBootstrap>`), and one file for every sign-in page, `src/routes/auth/[...bridge]/+page.svelte` rendering `<BridgeAuthRoutes />`. With plans, one more file serves the subscription pages: `src/routes/subscription/[...bridge]/+page.svelte` rendering `<BridgeBillingRoutes />`. On NestJS it is `BridgeModule.forRoot({ guard: { global: true } })` in `AppModule` and `BRIDGE_ISSUER` in the environment. On Next.js, React, Angular and Express the per-framework guide names the files. Do not write sign-in, sign-up or password pages by hand, and no fetch helper for tokens (`bridgeFetch` adds the token). `bridge guide mechanisms` explains the levels and customisation rungs if the developer asks for more.
 
 **Order:** frontend first, then backend, so sign-in works before backend guards are added.
 
 ## Step 5 — Route protection defaults
 
-**Frontend (SvelteKit):**
+**Frontend (SvelteKit; other frameworks: the same defaults, in the files their guide names):**
 - Every route needs a signed-in person by default (`defaultAccess: 'protected'`, the default); the sign-in pages under `/auth` are always open
 - Mark as public only what is clearly public: the home or landing page (`{ match: '/', public: true }`), docs, a pricing page
 - Do NOT make other routes public by default. The user can relax this later for specific pages
@@ -189,40 +191,16 @@ Follow the per-framework guide. Pass these values from Step 3:
 - Mark as public: health checks and public read-only endpoints (`@Public()`)
 - Use `@CurrentActor()` on endpoints that need to know who calls (`personId`, `workspaceId`)
 
-Tell the user: "Every page needs sign-in except the ones I made public. You can open more pages to visitors in `src/routes/+layout.ts`; who may use what beyond that is a flag (`bridge flag list`)."
+Tell the user: "Every page needs sign-in except the ones I made public. You can open more pages to visitors in `src/routes/+layout.ts` (or where the framework's guide keeps the route rules); who may use what beyond that is a flag (`bridge flag list`)."
 
-## Step 6 — Verify
+## Step 6 — Tell the developer what they just got
 
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. **Build**: run the project's build command (from `package.json` scripts)
-2. **Settings**: `bridge doctor` in each project compares its Bridge settings with the app and names every difference with its fix; fix each one. `bridge app address list` shows the dev address as a browser origin and `<address>/auth` for email links
-3. **Routes**: protected routes have a rule or guard, public ones say `public: true` / `@Public()`
-4. **Gates**: `npx @nebulr-group/bridge-cli@alpha check gates` in each project lists each direct role, privilege, plan or plan-feature check with the flag to use instead. Fix every one and run it again until it is clean. Only a check the developer explicitly asked to keep stays, marked `// bridge-gate-exception: <reason>`
-
-### Browser checks
-
-Signing up needs the developer's own inbox, so these are the developer's, with or without a browser tool. List them, numbered:
-
-1. Sign up at `/auth/sign-up` in the running app
-2. Open the email's link: the sign-up finishes and you are signed in
-3. Sign out, then sign in at `/auth/sign-in`
-4. Open a protected page while signed out: you are sent to sign-in and come back to it afterwards
-
-Do not create test users for them. If a step fails, `bridge event auth-attempts --user <their email>` (MCP: `debug_auth_issue`) names the reason and the fix.
-
-If a terminal check fails, diagnose and fix before moving on. Then go on to Step 6b; do NOT just dump a list of changed files at the user.
-
-## Step 6b — Tell the developer what they just got
-
-Fetch the success message guide (MCP: `get_integration_guide` topic `integration-success`; CLI: `bridge guide integration-success`) and output its MESSAGE 1 (sign-in), personalised for this project. Do this even when the gate check's line is the last thing you read: it reminds you of this step.
+Fetch the success message guide (MCP: `get_integration_guide` topic `integration-success`; CLI: `bridge guide integration-success`) and output its MESSAGE 1 (sign-in), personalised for this project; do NOT just dump a list of changed files at the user.
 
 **Substitutions (always apply):**
 
 - `[project-name]` → the `name` field from the project's `package.json`
-- `[bridge-plugin]` → the installed Bridge plugin (`bridge-svelte`, `bridge-nestjs`, `bridge-auth-core`)
+- `[bridge-plugin]` → the installed Bridge plugin (`bridge-svelte`, `bridge-nestjs`, `bridge-nextjs`, `bridge-react`, `bridge-angular`, `bridge-express`, `bridge-auth-core`)
 - `[dev-url]` → the frontend development address from Step 3b (e.g. `http://localhost:5173`)
 
 **Personalisation rules:**
@@ -230,7 +208,7 @@ Fetch the success message guide (MCP: `get_integration_guide` topic `integration
 - Fill in every `[placeholder]` using the substitution guide at the bottom of the template. For `[what-i-actually-did]`, `[footprint]` and `[what-i-changed]`, draw from what you actually observed and changed during Steps 1–6; the examples in the guide are illustrative only. Count the footprint from your record of each edit and pick `[see-every-change]` from the git state you noted in Step 1. Output MESSAGE 1 only: never the `WHICH MESSAGE TO SHOW` part, the MESSAGE headings or the `AGENT SUBSTITUTION GUIDE`.
 - If both a frontend and a backend were integrated, group the bottom two sections by project.
 - **DO NOT write any text before the banner.** The very first character of your response must be the first character of the ASCII art, unless the next rule applies.
-- **When a check failed or was not run** (the build is broken, a terminal check is not clean, or the browser checks are still the developer's to do), the first line is "Heads up: not verified in a browser" (or what else was not verified) naming those checks, then the banner. Never bury bad news under it.
+- **When a step did not go through** (the build or an install failed, say), the first line is a "Heads up:" line naming it, then the banner. Never bury bad news under it.
 
 After delivering the message, the integration is complete.
 

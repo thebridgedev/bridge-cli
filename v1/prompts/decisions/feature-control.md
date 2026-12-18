@@ -14,7 +14,7 @@ Features should be controlled with feature flags. A flag can switch a route, an 
 - **How much do they get? A plan limit.** Numbers are not flags: see the **payments** guide.
 - **May they change this one record? The app's own code.** Only the app knows who owns what.
 
-**Every gate in app code is a flag.** App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do; before calling the work done, `npx @nebulr-group/bridge-cli@alpha check gates` lists any that are left.
+**Every gate in app code is a flag.** App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
 
 ## Start from what is there
 
@@ -46,7 +46,7 @@ Product questions. Ask, wait, never guess.
 - **Who someone is: rule on a privilege (`privileges contains "reports:read"`) before a role (`user.role eq "ADMIN"`).** Reason: a privilege rule survives renamed or reshuffled roles. Use the full privilege key: `contains` matches a whole key, never part of one.
 - **An admin-only page is a flag route rule, not a check on the page.** Reason: the rule is changed in one place, and the server reads the same one.
 - **Public only when a visitor must see it.** Reason: a flag is private by default, and a visitor who is not signed in gets its fallback; `--public` lets visitors read it, so its rule must not depend on who someone is.
-- **Test the rule before relying on it** (`evaluate_feature_flag` / `bridge flag eval`). Reason: a rule on a fact Bridge does not have matches nobody.
+- **Write rules only on the facts below, by their exact names.** Reason: a rule on a fact Bridge does not have matches nobody.
 - **Read flags through the plugin the per-framework guide names, never with a hand-written request.** Reason: a wrong address fails into "off", which looks exactly like "not bought".
 
 ## The facts a rule can test
@@ -106,16 +106,9 @@ A rule as JSON, for "the plans that sell analytics":
   "otherwiseValue": false }
 ```
 
-## Prove it
-
-1. `evaluate_feature_flag` / `bridge flag eval` with a context that should get the feature, then one that should not: the answers differ as the developer intended.
-2. `bridge flag get <key>` shows the state and rule agreed.
-3. In the app, signed in as a person on each side of the rule: shown and hidden (a browser check; without a browser tool, hand it to the developer and start the summary with "Heads up: not verified in a browser").
-4. `npx @nebulr-group/bridge-cli@alpha check gates` in the project: no direct role, privilege, plan or plan-feature check left.
-
 ## Exceptions
 
-Checking a plan feature without a flag (`@RequireEntitlement` on the backend, `$entitlements.can` in the UI) exists for the rare case where the developer explicitly asks for no flag. Mark the line `// bridge-gate-exception: <reason>` so `check gates` leaves it.
+Checking a plan feature without a flag (`@RequireEntitlement` on the backend, `$entitlements.can` in the UI) exists for the rare case where the developer explicitly asks for no flag. Mark the line `// bridge-gate-exception: <reason>`, so whoever reads the code sees why it is not a flag.
 
 ## Where this connects
 

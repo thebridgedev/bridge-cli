@@ -4,7 +4,7 @@ Goal: your app's users reach it from an AI assistant (your MCP endpoint) and fro
 
 ## 1. The MCP endpoint
 
-Put `@nebulr-group/bridge-auth-core`'s guard in MCP mode in front of the endpoint **and** its well-known paths:
+Put `@nebulr-group/bridge-auth-core`'s guard in MCP mode in front of every MCP endpoint the app serves (each `/mcp` route, each MCP SDK HTTP transport) **and** its well-known paths:
 
 ```ts
 import { bridgeMcpGuard } from '@nebulr-group/bridge-auth-core/server';
@@ -16,9 +16,8 @@ app.use(bridgeMcpMiddleware(guard)); // before app.post('/mcp', …)
 
 At the edge, `guard.protect((request, caller) => …)` does the same. A tool reads the caller (user, workspace, privileges, whether it may delete) from `extra.authInfo.extra.caller`. Gate each tool with a feature flag, as any endpoint. A tool that creates something a plan limits or prices holds the limit as the endpoint does, before saving: `const hold = await bridge.usage.hold(actor, metric, { quantity })` before saving, `await hold.confirm()` after, `await hold.giveBack()` if the save failed (`bridge guide mechanisms`).
 
-- `resource` is the endpoint's address exactly as assistants are given it. It must be on one of the app's addresses (`bridge app address list`), localhost in development mode, or listed with `bridge app mcp add <url>` when it is on another domain.
+- `resource` is the endpoint's address exactly as assistants are given it. It must be on one of the app's addresses (`bridge app address list`, MCP `get_app`), localhost in development mode, or listed with `bridge app mcp add <url>` (MCP `update_assistants_and_cli`, `extraMcpEndpoints`) when it is on another domain.
 - Keep your API on the normal guard: it refuses assistants' tokens, and that is the point. Don't widen it.
-- Run `bridge check mcp` at the end: it lists any MCP endpoint without the guard.
 
 ## 2. Your CLI
 
@@ -34,9 +33,9 @@ const token = await bridge.getAccessToken(); // send it to your API and your MCP
 
 Its token is your app's own token: your API's normal guard and your MCP endpoint both accept it.
 
-- Sign-in with a short code (machines without a browser) is off by default because attackers abuse it. Switch it on only when the developer asks: `bridge app tools set --short-code on`.
-- Which assistants may connect: `bridge app tools` (any, by default); `bridge app tools set --any-assistant off --assistant claude cursor` to allow only some.
+- Sign-in with a short code (machines without a browser) is off by default because attackers abuse it. Switch it on only when the developer asks: `bridge app tools set --short-code on` (MCP `update_assistants_and_cli`, `shortCode`).
+- Which assistants may connect: `bridge app tools` (MCP `get_assistants_and_cli`; any, by default); `bridge app tools set --any-assistant off --assistant claude cursor` (MCP `update_assistants_and_cli`) to allow only some.
 
-## 3. Prove it
+## 3. Connected tools
 
-Connect an assistant to the endpoint and call a tool; run your CLI's login and one command. `bridge user connections <email>` then lists both, and `bridge user disconnect <email> <id> --yes` ends one.
+`bridge user connections <email>` (MCP `list_user_connections`) lists the assistants and CLIs a person has connected, and `bridge user disconnect <email> <id> --yes` (MCP `disconnect_user_tools`) ends one.

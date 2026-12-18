@@ -14,7 +14,7 @@ Bridge runs everything between signup and invoice for your app, so you don't bui
 - **Look and feel.** Sign-in and subscription pages in your colours and fonts, inside your own layout, and emails sent in your app's name. *Want the sign-in pages to look like the rest of your app?*
 - **Going live.** A readiness checklist that says exactly what still points at localhost or test keys. *Ready to check what stands between you and real users?*
 
-This is the new Bridge. Apps use its 1.0 plugins, installed from the `alpha` tag: `@nebulr-group/bridge-svelte` (SvelteKit), `@nebulr-group/bridge-nestjs` (NestJS) and `@nebulr-group/bridge-auth-core` (any other JavaScript app). Each needs one setting, the app's issuer. React, Next.js, Angular and Express have no 1.0 plugin yet.
+This is the new Bridge. Apps use its 1.0 plugins, installed from the `alpha` tag: `@nebulr-group/bridge-svelte` (SvelteKit), `@nebulr-group/bridge-nestjs` (NestJS), `@nebulr-group/bridge-nextjs` (Next.js), `@nebulr-group/bridge-react` (React), `@nebulr-group/bridge-angular` (Angular) and `@nebulr-group/bridge-express` (Express), and `@nebulr-group/bridge-auth-core` (any other JavaScript app). Each needs one setting, the app's issuer.
 
 ---
 
