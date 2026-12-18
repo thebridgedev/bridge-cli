@@ -29,6 +29,22 @@
       "integration",
       "server"
     ],
+    "nextjs": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
+    ],
+    "react": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
+    ],
     "angular": [
       "integration",
       "sdk-auth",
@@ -45,8 +61,5 @@
       "team"
     ]
   },
-  "noPluginYet": [
-    "react",
-    "nextjs"
-  ]
+  "noPluginYet": []
 }
