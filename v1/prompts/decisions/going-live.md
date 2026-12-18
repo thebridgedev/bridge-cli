@@ -24,7 +24,7 @@ Product questions. Ask, wait, never guess.
 
 ## Decide yourself
 
-- **A separate Bridge app for production** when the current one has no real users. Reason: test users, test Stripe keys and localhost addresses stay out of production. Create it with `bridge app create --name <name> --browser-origin <url> --email-links <url>/auth` (MCP: `create_app`, then `use_app`). Copy flags across with `bridge flag export` then `bridge flag import`, and recreate each plan with `bridge plan apply`.
+- **A separate Bridge app for production** when the current one has no real users. Reason: test users, test Stripe keys and localhost addresses stay out of production. Create it with `bridge app create --name <name> --browser-origin <url> --email-links <url>/auth`, with the frontend's real production address (MCP: `create_app`, then `use_app`); a backend-only app gets just `--name`. Copy flags across with `bridge flag export` then `bridge flag import`, and recreate each plan with `bridge plan apply`.
 - **Production settings carry the production app's issuer.** Reason: the issuer names the app; a leftover development issuer sends production sign-ins to the wrong app.
 - **Add production addresses; remove localhost ones only from the production app.** Reason: removing them from the development app breaks local work.
 - **Add addresses one at a time** (`bridge app address add`). Through the MCP, `update_app` `allowedOrigins` replaces the whole list: read it first.

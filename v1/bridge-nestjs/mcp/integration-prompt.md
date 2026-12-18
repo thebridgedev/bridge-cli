@@ -28,8 +28,8 @@ There is no API base URL and no app id setting: everything else (key set, revoca
 
 ## Prerequisites
 
-1. An app on Bridge. Over MCP: `create_app`, or `use_app` for an existing one. From a terminal (CLI 1.0, `npm i -g @nebulr-group/bridge-cli@alpha`): `bridge auth login`, then `bridge app create --name "<name>"` or `bridge app use <id>`.
-2. The app's issuer. Over MCP: `get_environment_info` (`issuer`). From a terminal: `bridge app get`, or let `bridge app setup --var BRIDGE_ISSUER --dotenv .env --url <frontend origin>` write it into the backend's `.env` (it also adds the frontend's origin as a browser origin and its `/auth` page as the email-links address).
+1. An app on Bridge. Over MCP: `create_app`, or `use_app` for an existing one. From a terminal (CLI 1.0, `npm i -g @nebulr-group/bridge-cli@alpha`): `bridge auth login`, then `bridge app create --name "<name>"` or `bridge app use <id>`. Create it **without addresses**: `--name` and nothing more. A NestJS API has no addresses of its own in Bridge (no browser origin, email-links page or sign-in return); those belong to a frontend that signs people in, and that frontend's guide sets them. Never guess one.
+2. The app's issuer. Over MCP: `get_environment_info` (`issuer`). From a terminal: `bridge app get` (`trust.issuer`), then write it into `.env` as `BRIDGE_ISSUER`. Use `bridge app setup --var BRIDGE_ISSUER --dotenv .env --url <frontend origin>` only when the project has a real frontend at that address: it also registers that origin and its `/auth` page.
 3. NestJS 10, 11 or 12, Node 20.19 or later.
 
 ## Install
