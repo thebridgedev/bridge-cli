@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.21] - 2026-12-18
+
+### Fixed
+
+- `bridge doctor` asks for a sign-in return (and a default return) only when the package's about.json lists one, respecting its `when`: a backend-only package such as bridge-nestjs is never asked for one, so an integration made from its guide gets a clean result. A return listed only `when` something applies is a note (TBP-1348).
+- `bridge guide` takes a framework and a topic in either order (`bridge guide nestjs auth`, `bridge guide auth nestjs`, `bridge guide flags nestjs`), with the topic names Bridge's MCP `get_integration_guide` uses and the aliases `flags`, `teams`, `login`, `sdk-auth`; `--framework` and `--topic` work too. An unknown topic lists the valid ones, the framework's own from its about.json (TBP-1348).
+- `bridge app setup` on SvelteKit 3 declares in src/env.ts only the settings bridge-svelte's about.json lists for the project's setup: a browser-only app gets no server secret. What runs on the server is found from the project's files (`+server`, `+page.server`, `+layout.server`, `hooks.server`), or given with `--server-code none|endpoints|rendering` (TBP-1348).
+- `bridge key save` with an unknown option names the options it takes in the error itself (TBP-1348).
+
 ## [1.0.0-alpha.20] - 2026-12-17
 
 ### Changed
