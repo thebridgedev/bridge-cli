@@ -99,8 +99,8 @@ headings, not the guide.
     [what-i-changed]
   ──────────────────────────────────────────────
     Plan selection is required by default. To let users into the app without
-    picking a plan first, turn the paywall off in src/routes/+layout.ts:
-      bridgeBootstrap({ billing: { paywall: false } })
+    picking a plan first, turn the paywall off in [paywall-off-file]:
+      [paywall-off-setting]
   ──────────────────────────────────────────────
 
 ===== MESSAGE 3: feature flags =====
@@ -183,7 +183,7 @@ PLACEHOLDER: subscription-route (MESSAGE 2)
 
 PLACEHOLDER: paywall-summary (MESSAGE 2)
   e.g. "new users sent to `/subscription/plan` to pick a plan", or
-  "off: `billing: { paywall: false }`". When the paywall is off, drop the
+  "off: [paywall-off-setting]". When the paywall is off, drop the
   closing "Plan selection is required by default" block.
 
 PLACEHOLDER: quota-summary (MESSAGE 2)
@@ -191,6 +191,17 @@ PLACEHOLDER: quota-summary (MESSAGE 2)
   is enforced (the server handler that holds it), or "none".
   Plans, prices and Stripe settings made through the CLI or MCP are app
   settings, not code.
+
+PLACEHOLDER: paywall-off-file, paywall-off-setting (MESSAGE 2)
+  Where and how this project turns the paywall off, exactly as its framework's
+  billing guide says (`get_integration_guide` topic `billing`). Never another
+  framework's file or syntax. For the 1.0 packages:
+    SvelteKit:  src/routes/+layout.ts   ·  bridgeBootstrap({ billing: { paywall: false } })
+    Next.js:    app/layout.tsx (src/app/layout.tsx with a src folder)  ·  <BridgeBootstrap billing={{ paywall: false }}>
+    React:      the file that renders <BridgeBootstrap>  ·  <BridgeBootstrap billing={{ paywall: false }}>
+    Angular:    where the app's Bridge setup takes its options  ·  billing: { paywall: false }
+  Use the project's real file path. A backend-only project has no paywall:
+  drop the closing block.
 
 PLACEHOLDER: identity-source (MESSAGE 3)
   Who the flags are worked out for: the signed-in person (Bridge sign-in),
