@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.22] - 2026-12-18
+
+### Fixed
+
+- `bridge app create` takes the app's addresses from the project's Bridge package guide (its about.json), never from a guess. With the framework known (package.json in `--dir`, or `--framework`) and `--url`, it registers exactly the addresses the package lists, and none for a backend-only package such as bridge-nestjs or bridge-express; an address listed only `when` something applies is a note. `--sign-in-return`, `--email-links` and `--browser-origin` take only the exact address the guide names, and are refused otherwise. With no framework known it registers none and names `bridge doctor --url <address>` as the way to add them later (TBP-1348).
+
 ## [1.0.0-alpha.21] - 2026-12-18
 
 ### Fixed
