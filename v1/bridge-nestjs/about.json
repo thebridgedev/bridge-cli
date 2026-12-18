@@ -4,7 +4,7 @@
   "tag": "alpha",
   "settings": [
     { "name": "BRIDGE_ISSUER", "where": "server", "secret": false, "value": "issuer" },
-    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save", "optional": true },
+    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save" },
     { "name": "BRIDGE_WEBHOOK_SECRETS", "where": "server", "secret": true, "value": "developer", "optional": true }
   ],
   "addresses": {},
