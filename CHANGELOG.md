@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.23] - 2026-12-18
+
+### Fixed
+
+- `bridge app setup` registers only the app addresses the project's Bridge package guide (its about.json) lists, filled in from `--url` and respecting `when` (an address for server rendering only with `--server-code rendering` or SvelteKit server files), and sets the guide's default sign-in return when the app has none; a backend-only package such as bridge-nestjs or bridge-express gets none. The package is found as `app create` and `doctor` find it (package.json next to the env file, or `--framework`). `--url` no longer defaults to `http://localhost:5173`: without it, or with no package found, no addresses are registered and `bridge doctor --url <address>` is named. The issuer is written under the name the package reads (`BRIDGE_ISSUER` for NestJS and Express); `--auth-path` is refused for a package with no email-links address (TBP-1348).
+
 ## [1.0.0-alpha.22] - 2026-12-18
 
 ### Fixed
