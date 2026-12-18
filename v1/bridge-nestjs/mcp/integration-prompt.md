@@ -16,7 +16,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 
 | You need | 1.0 |
 |---|---|
-| Settings | `BRIDGE_ISSUER` (required), `BRIDGE_APP_KEY` (server only, for counting, limits and the management client), `BRIDGE_WEBHOOK_SECRETS` (only if the app receives webhooks) |
+| Settings | `BRIDGE_ISSUER` (required), `BRIDGE_APP_KEY` (required, server only: the module checks every token against the revocation list, which only the app key can read; it also counts usage and holds plan limits), `BRIDGE_WEBHOOK_SECRETS` (only if the app receives webhooks) |
 | Who is calling | `@CurrentActor()`: `{ kind, id, personId, workspaceId, sessionId, appId, standing }` |
 | A gate | `@RequireFlag('key')`, or a route rule with `featureFlag` |
 | A number | `@RequireQuota('metric')`, `@SyncQuota`, `BridgeQuotaService` |
@@ -49,7 +49,7 @@ BRIDGE_ISSUER=https://<bridge>/identity-access/apps/<app id>
 # BRIDGE_WEBHOOK_SECRETS: the developer's own; they copy the signing secret from the dashboard's Webhooks page into it ("new,old" during a rotation). No CLI command or MCP tool reads it, and it never goes through you
 ```
 
-`BRIDGE_APP_KEY` is an app key. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds what the integration needs, `billing.usage:write` for counting usage and holding plan limits included. Skip the key if the app neither counts, limits nor calls the management API.
+`BRIDGE_APP_KEY` is an app key. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds what the integration needs, `billing.usage:write` for counting usage and holding plan limits included. Every NestJS app needs it: without it the module refuses to start, because it could not check whether a token was revoked.
 
 ## Register the module
 
@@ -64,7 +64,14 @@ import { BridgeModule } from '@nebulr-group/bridge-nestjs';
 export class AppModule {}
 ```
 
-`forRoot()` reads `BRIDGE_ISSUER`, `BRIDGE_APP_KEY` and `BRIDGE_WEBHOOK_SECRETS` from the environment when they are not passed. With a config service, `BridgeModule.forRootAsync({ imports, inject, useFactory })` returns the same settings.
+`forRoot()` reads `BRIDGE_ISSUER`, `BRIDGE_APP_KEY` and `BRIDGE_WEBHOOK_SECRETS` from the environment when they are not passed. Nest does not load `.env` by itself. Load it at the top of `app.module.ts`, before the `@Module` decorator, so the values are there when `forRoot()` reads them:
+
+```ts
+import { existsSync } from 'node:fs';
+if (existsSync('.env')) process.loadEnvFile('.env'); // Node 20.12+; in production the host sets the variables
+```
+
+If the app already uses `@nestjs/config`, use `forRootAsync` with it instead. With a config service, `BridgeModule.forRootAsync({ imports, inject, useFactory })` returns the same settings.
 
 With `guard: { global: true }` every route needs a valid credential unless it says `@Public()` or a rule opens it. Without it, put `@UseGuards(BridgeAuthGuard)` on each controller that needs one.
 
