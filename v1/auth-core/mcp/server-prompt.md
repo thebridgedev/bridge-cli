@@ -1,6 +1,6 @@
 # Bridge on your own server — auth-core 1.0 (`/server`)
 
-You are protecting a JavaScript server (Node, Bun, Deno, an edge function; Express, Hono, Fastify, Next.js route handlers, plain `fetch` handlers) with **The Bridge**. Use `@nebulr-group/bridge-auth-core/server`. For a NestJS app use `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs`), which wraps the same checks in guards and decorators.
+You are protecting a JavaScript server (Node, Bun, Deno, an edge function; Hono, Fastify, plain `fetch` handlers) with **The Bridge**. Use `@nebulr-group/bridge-auth-core/server`. For a NestJS app use `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs`), which wraps the same checks in guards and decorators; for Express `@nebulr-group/bridge-express@alpha` (`bridge guide express`), and for Next.js route handlers `@nebulr-group/bridge-nextjs@alpha` (`bridge guide nextjs`).
 
 **The server enforces; the browser shows or hides.** Whatever the browser gates with a flag or a plan limit, the endpoint behind it checks again here, so a direct call with curl gets the same answer as the page.
 
@@ -15,7 +15,7 @@ npm install @nebulr-group/bridge-auth-core@alpha
 | Setting | What | Where it comes from |
 |---|---|---|
 | `BRIDGE_ISSUER` | The app's issuer, the same one the browser uses | `bridge app get` (or the `.env` `bridge app setup` wrote); MCP `get_environment_info` |
-| `BRIDGE_APP_KEY` | The app's secret key, for counting usage, reading limits and server-side flag discovery. Server only, never in a browser bundle | `bridge key create --name server --privilege billing.usage:write` for counting and limits; add `--privilege flags.discoveries:write` for flag discovery (made by a person; a key cannot make keys) |
+| `BRIDGE_APP_KEY` | The app's secret key, for counting usage, reading limits and server-side flag discovery. Server only, never in a browser bundle | A one-time code: `bridge key code` (MCP `create_integration_key_code`) returns it with a command; run that command in the project, and it writes `BRIDGE_APP_KEY` into the env file and prints only "saved". The key holds what counting, limits and flag discovery need. Never read or print it |
 
 There is no API base URL setting. Everything is read from the issuer's metadata.
 
@@ -74,7 +74,7 @@ const limit = flags.get('export-rows', 1000);
 
 **How the server stays current.** It asks Bridge on each request, with the caller's credential, so a flag changed in the dashboard or with `bridge flag on|off|update` applies to the next request: there is nothing to refresh and no restart. `forVisitor` keeps an answer for `visitorFlagsTtlMs` (10 s by default; 0 asks every time). Browsers follow changes live (Live `flags.revision_changed`). Bridge sends no webhook when a flag changes, so do not build one: ask per request on the server, and let the browser client's Live updates redraw the page.
 
-With `appKey`, a flag your code reads that Bridge has no result for is reported once per process and shows in the dashboard as found in code, switched off (the key needs `flags.discoveries:write`).
+With `appKey`, a flag your code reads that Bridge has no result for is reported once per process and shows in the dashboard as found in code, switched off (the key saved with a one-time code holds `flags.discoveries:write`, which this needs).
 
 ## 4. Plan limits and usage
 
@@ -109,30 +109,10 @@ try {
 
 **Every path that creates the thing holds it**: each route, and also each MCP tool, job or worker that saves one (with `quantity` for several at once). An MCP tool builds the actor from its caller: `{ kind: caller.kind, id: caller.id, personId: caller.userId, workspaceId: caller.workspaceId, sessionId: caller.sessionId, appId: caller.appId, standing: caller.standing }`. Never save first and `usage.count` after for a metric a plan limits or prices: `count` never refuses.
 
-All of this needs `appKey`, holding the privilege `billing.usage:write` (without it every hold is refused and the limit cannot be checked). The workspace whose plan applies is `actor.workspaceId`, or pass `{ workspace }`.
+All of this needs `appKey`; the key saved with a one-time code (section 1) holds the privilege it needs, `billing.usage:write`. The workspace whose plan applies is `actor.workspaceId`, or pass `{ workspace }`.
 
 **Reading the workspace's plan on the server** is for showing or logging only. Whether something is open is a flag; how much is a limit. There is no payments code on the server: checkout runs in the browser client (`billing.choosePlan` on `createBridge`).
 
 ## 5. Managing Bridge from your server
 
 `createBridgeManagement({ issuer, appKey })` from the same entry provisions workspaces, invites people and sets flags from your server's own code (`mgmt.workspaces.create`, `mgmt.users.invite`, `mgmt.flags.toggle`, `mgmt.events.query`). It does only what the key's privileges allow. Keys are never made with a key.
-
-## 6. Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The server builds and its tests pass.
-2. `npx @nebulr-group/bridge-cli@alpha check gates`: nothing listed.
-3. Call a protected endpoint with no token: 401. With a signed-in person's token: 200.
-4. `bridge flag off <key>`, call the flagged endpoint: refused; `bridge flag on <key>`: allowed on the next call.
-5. `bridge plan list` shows the limit; call the creating handler up to the limit, then once more: 402 with the plan-limit body (`limit-reached`).
-6. `bridge flag get <key>`: the rule names the privilege or plan feature you meant.
-
-### Browser checks
-
-1. Signed in in the app, the gated page and the endpoint agree: both open, or both closed.
-2. At the limit, the app shows the upgrade offer from the 402 answer.
-
-Heads up: not verified in a browser — when you could not run the browser checks, say exactly that on the first line of your summary, then which ones the developer must run.

@@ -52,11 +52,6 @@ Product questions. Ask, wait, never guess.
 
 Pass the role key the developer chose on every invite you make on their behalf; without one, `invite_user` invites nobody and asks which role.
 
-## Prove it
-
-1. Ask the developer to sign up themselves in the running app; their workspace then appears in `list_tenants` / `bridge workspace list`.
-2. Invite a second address into that workspace and check it appears in `bridge invite list --workspace <id>` with the role you meant; once accepted, in `bridge member list --workspace <id>`.
-
 ## Where this connects
 
 - **Roles:** the privileges each kind of person has, which flag rules then target.

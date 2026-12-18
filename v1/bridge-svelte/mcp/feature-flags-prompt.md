@@ -10,8 +10,6 @@ Two things are not gates and are not flags: **numbers** are plan limits (`<Quota
 
 The browser shows or hides with the surfaces below; the server enforces the same flag on every call with `requireFlag` from `@nebulr-group/bridge-svelte/server` (or `@RequireFlag` in a NestJS backend). A flag Bridge has no result for is off (or gives the fallback you pass), so gates fail closed.
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project and fix what it lists.
-
 ## Choose the surface first
 
 Every case is already solved by the plugin. Do not subscribe to the flag results by hand or probe whether they have loaded.
@@ -170,23 +168,3 @@ The facts a rule may read, from the token and Billing:
 - The flag never turns on: `bridge flag get <key>` shows its state and rule; `bridge flag eval <key> --context '…'` with the person's facts shows what the rule gives.
 - On for some and not others: the rule reads something the person lacks; check their privileges (`bridge member get <member>`) or the plan's features (`bridge plan get <plan>`).
 - A signed-out visitor never sees it: the flag is not public (`bridge flag update <key> --public`).
-
-## Verify
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run.
-
-### Terminal checks
-
-1. The build passes.
-2. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-3. `bridge flag get <key>` shows the state and the rule the developer chose; a plan-feature rule names `bridge:billing.entitlement.<feature>`, never a plan.
-4. `bridge flag eval <key> --context '…'` gives the on value for someone the rule should match and the off value for someone it should not.
-5. With an endpoint gated on the server, calling it without a token answers 401.
-
-### Browser checks
-
-1. Signed in as someone the rule matches, the gated page, link or button shows.
-2. `bridge flag off <key>`: within about a second the gated markup hides and an open gated page closes, without a reload. `bridge flag restore <key>` brings it back.
-3. Signed in as someone the rule does not match, the page redirects to `redirectTo` and the markup stays hidden.
-
-Never call the browser checks done when you did not run them. When any was not run, the summary starts with "Heads up: not verified in a browser" and lists them for the developer, numbered.

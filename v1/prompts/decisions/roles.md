@@ -64,12 +64,6 @@ On the NestJS backend the flag goes on the handler: `@RequireFlag('reports')`, w
 
 Setting the default on one role clears it from the previous default.
 
-## Prove it
-
-1. `list_roles` / `bridge role list` shows each role with exactly the privileges agreed, and the default where the developer wanted it.
-2. `evaluate_feature_flag` / `bridge flag eval reports --context '{"privileges":["reports:read"]}'`, then with `'{"privileges":[]}'`: the answers differ.
-3. Call the flag-gated server route as a person whose role lacks the privilege: it answers 403. Then with one who has it: it succeeds.
-
 ## Where this connects
 
 - **Teams:** the role an invited person gets.

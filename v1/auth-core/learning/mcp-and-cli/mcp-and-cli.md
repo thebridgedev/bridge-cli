@@ -6,8 +6,8 @@ A working example is in [`examples/mcp-cli-node`](https://github.com/thebridgede
 
 ## Before you start
 
-- Your app's **issuer**, from its page in the dashboard: `https://<bridge>/identity-access/apps/<app id>` (`http://localhost:3000/...` on a local stack). Keep it in an environment variable, such as `BRIDGE_ISSUER`.
-- The MCP endpoint's **address**, exactly as you will give it to assistants, such as `https://acme.example/mcp`. Bridge accepts it as an assistant's `resource` when its origin is one of your app's browser addresses, when it is listed under Your app's extra MCP endpoints (other domains), or, for an app in development mode, when it is `http://localhost:<port>/...` or `http://127.0.0.1:<port>/...`.
+- Your app's **issuer**, from its page in the dashboard (or `bridge app get`, MCP `get_environment_info`): `https://<bridge>/identity-access/apps/<app id>` (`http://localhost:3000/...` on a local stack). Keep it in an environment variable, such as `BRIDGE_ISSUER`.
+- The MCP endpoint's **address**, exactly as you will give it to assistants, such as `https://acme.example/mcp`. Bridge accepts it as an assistant's `resource` when its origin is one of your app's browser addresses, when it is listed under Your app's extra MCP endpoints (other domains: `bridge app mcp add <url>`, MCP `update_assistants_and_cli`), or, for an app in development mode, when it is `http://localhost:<port>/...` or `http://127.0.0.1:<port>/...`.
 - Node 22.14 or later.
 
 ```sh
@@ -103,14 +103,6 @@ await auth.logout();                  // `acme logout`
 - The CLI's token is your app's own token: it opens your API and your MCP endpoint (handy for testing a tool from the terminal). By default it holds no delete privilege, unless the person ticked "Allow deleting" at approval.
 
 Errors are `BridgeError`s: `kind` is `signed-out` (not signed in, or the session ended), `cancelled` (refused in the browser or when the code was entered), `flow-expired` (the code ran out or was used; the browser did not come back), `not-offered` (short codes off), `network` or `unavailable`.
-
-## 3. Check it
-
-1. Start your app, then `curl -i -X POST https://acme.example/mcp`: a 401 with `WWW-Authenticate: Bearer resource_metadata="…"`.
-2. `curl https://acme.example/.well-known/oauth-protected-resource/mcp`: the document, naming your issuer.
-3. Connect an assistant: `claude mcp add --transport http acme https://acme.example/mcp`, sign in, approve, and call a tool.
-4. `acme login`, `acme whoami`, and a call to your API with the CLI.
-5. Your API with an assistant's token: 401.
 
 ## In development
 

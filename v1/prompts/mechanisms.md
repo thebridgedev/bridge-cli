@@ -4,7 +4,7 @@ One page for the rules every Bridge guide builds on. Read it before you write co
 
 Who gets which feature, and how plans, roles, limits and flags divide the work, is on its own page: `bridge guide fit-together` (MCP: resource `bridge://guides/fit-together`).
 
-The examples use the 1.0 plugins: the SvelteKit frontend (`@nebulr-group/bridge-svelte@alpha`) and the NestJS backend (`@nebulr-group/bridge-nestjs@alpha`). Any other JavaScript app uses `@nebulr-group/bridge-auth-core@alpha` directly: `createBridge({ issuer })` in the browser, `createBridgeServer({ issuer, appKey })` on a server. React, Next.js, Angular and Express have no 1.0 plugin yet.
+The examples use the 1.0 plugins: the SvelteKit frontend (`@nebulr-group/bridge-svelte@alpha`) and the NestJS backend (`@nebulr-group/bridge-nestjs@alpha`). Any other JavaScript app uses `@nebulr-group/bridge-auth-core@alpha` directly: `createBridge({ issuer })` in the browser, `createBridgeServer({ issuer, appKey })` on a server. Next.js, React, Angular and Express have 1.0 plugins of their own (`@nebulr-group/bridge-nextjs` (Next.js), `@nebulr-group/bridge-react` (React), `@nebulr-group/bridge-angular` (Angular) and `@nebulr-group/bridge-express` (Express)): `bridge guide nextjs`, `bridge guide react`, `bridge guide angular`, `bridge guide express` say which file there.
 
 ## The whole integration
 
@@ -96,7 +96,7 @@ NestJS does not read `.env` by itself: start with `node --env-file=.env dist/mai
 | Frontend | Backend | When to set it |
 |---|---|---|
 | `PUBLIC_BRIDGE_ISSUER` (or `bridgeBootstrap({ issuer })`) | `BRIDGE_ISSUER` | Always. The same issuer for the frontend and the backend of one app |
-| — | `BRIDGE_APP_KEY` | When the server counts usage or uses the management client. Made with `bridge key create --name "api server" --privilege billing.usage:write` (counting and limits need that privilege); never in a browser bundle |
+| — | `BRIDGE_APP_KEY` | When the server counts usage or uses the management client. Saved with a one-time code: MCP `create_integration_key_code` or `bridge key code`, then run the command it returns, which writes the key into the env file and prints only "saved" (the key holds what counting and limits need); never read it, never in a browser bundle |
 | — | `BRIDGE_WEBHOOK_SECRETS` | When the server receives Bridge's webhooks |
 
 ## 1. Count once, on the server
@@ -252,8 +252,7 @@ The derived tokens (hover, light, focus) follow `--bridge-primary` unless you se
 | Server sign-in and route protection | `bridge guide nestjs` · `bridge guide nestjs auth` |
 | Feature flags | `bridge guide flags` |
 | The look | `bridge guide svelte branding` |
-| Proving sign-in works | The developer signs up and signs in in the app; `bridge event auth-attempts --user <email>` explains a failure |
 
 ## Exceptions
 
-Every gate in app code is a flag (`bridge guide fit-together`). Checking a plan feature without a flag (`@RequireEntitlement` on the backend, `$entitlements.can` in the UI) exists for the rare case where the developer explicitly asks for no flag. Mark the line `// bridge-gate-exception: <reason>` so `check gates` leaves it.
+Every gate in app code is a flag (`bridge guide fit-together`). Checking a plan feature without a flag (`@RequireEntitlement` on the backend, `$entitlements.can` in the UI) exists for the rare case where the developer explicitly asks for no flag. Mark the line `// bridge-gate-exception: <reason>`, so whoever reads the code sees why it is not a flag.

@@ -8,8 +8,6 @@ How `@nebulr-group/bridge-nestjs` 1.0 decides who may call a route: the guard ch
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule with `featureFlag`).
 
 ## Decide first
@@ -23,7 +21,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | A sensitive read checked as tightly as a write | `@Strict()` |
 | One specific record ("only the author edits it") | App code, comparing the record's owner with `actor.personId` |
 
-The Actor carries no role and no privileges, on purpose. A role or privilege check in a handler is the mistake `bridge check gates` reports.
+The Actor carries no role and no privileges, on purpose. A role or privilege check in a handler is never the answer: gate the route with a flag.
 
 ## What the guard checks
 
@@ -106,7 +104,7 @@ A request with `x-api-key` reaches a route only when a flag gates it and the fla
 reports() { … }
 ```
 
-App keys are made with `bridge key create --name "<what for>" --privilege <privilege>` and revoked with `bridge key revoke <id>` (refused within seconds).
+The app's own server key is saved with a one-time code (`bridge key code`, MCP `create_integration_key_code`; the integration guide shows how), never read or printed. A key for another caller is the developer's to make (`bridge key create --name "<what for>" --privilege <privilege>`, or the dashboard). A key is revoked with `bridge key revoke <id>` (MCP `revoke_api_token`) and refused within seconds.
 
 ## Restrict the credential
 
@@ -130,26 +128,10 @@ import() { … }
 
 The backend never shows a sign-in page and never handles a password. People sign in in the frontend (bridge-svelte 1.0: `BridgeAuthRoutes`), which sends their access token to this API. Which sign-in methods exist is app configuration: over MCP `update_auth_methods`, from a terminal `bridge auth methods enable <method>`.
 
-## Access checklist
+## Access rules
 
-- [ ] The guard runs on every route that needs a credential (global, or `@UseGuards(BridgeAuthGuard)`).
-- [ ] Every route some people get and others do not has `@RequireFlag` or a rule's `featureFlag`.
-- [ ] No handler reads a role, a privilege or the plan.
-- [ ] The workspace comes from `@CurrentActor('workspaceId')`, never from the request body.
-- [ ] Routes open to everyone say `@Public()` on purpose.
-
-## Verify
-
-### Terminal checks
-
-1. `npm run build` passes.
-2. A protected route without a token: `curl -i http://localhost:3000/me` answers `401`.
-3. A route gated by a flag, called with a key whose privilege the rule does not name, answers `403 FEATURE_OFF`; a route with no gate called with a key answers `403 KEY_ROUTE_NOT_OPEN`.
-4. `bridge flag get <key>` shows the rule you meant.
-5. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. Signed in in the frontend, the gated route answers for a person whose privileges the rule names, and is refused for one whose privileges it does not.
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run. That line starts "Heads up: not verified in a browser".
+- The guard runs on every route that needs a credential (global, or `@UseGuards(BridgeAuthGuard)`).
+- Every route some people get and others do not has `@RequireFlag` or a rule's `featureFlag`.
+- No handler reads a role, a privilege or the plan.
+- The workspace comes from `@CurrentActor('workspaceId')`, never from the request body.
+- Routes open to everyone say `@Public()` on purpose.

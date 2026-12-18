@@ -8,8 +8,6 @@ How a NestJS API on `@nebulr-group/bridge-nestjs` 1.0 works with workspaces and 
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
-Before calling the work done, run `npx @nebulr-group/bridge-cli@alpha check gates` in the project. It lists every direct role, privilege, plan or plan-feature check with the flag to use instead. Fix each one.
-
 In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule with `featureFlag`).
 
 ## Decide first — where does it belong?
@@ -127,19 +125,3 @@ Flag changes are not webhooks: the server reads a caller's flags from Bridge on 
 - Taking the workspace id from the request body.
 - Parsing the webhook body before the check (`rawBody: true` is required) or handling a retried id twice.
 - Building a team page on the backend when the frontend plugin's `TeamPanel` already does it.
-
-## Verify
-
-### Terminal checks
-
-1. `npm run build` passes.
-2. A POST to the webhook route with no or a wrong `Bridge-Signature` answers `401`.
-3. `curl -i -H "Authorization: Bearer <token>" http://localhost:3000/team/members` for a person the flag lets through answers the member list; for one it does not, `403 FEATURE_OFF`.
-4. `npx @nebulr-group/bridge-cli@alpha check gates` lists nothing.
-
-### Browser checks
-
-1. Invite a teammate from the frontend's team page, accept the invite in another browser: the receiver logs `tenant_user.created`.
-2. Change the workspace's plan in the frontend's plan page: the receiver logs `subscription.plan_changed`.
-
-Run the terminal checks. If you have a browser tool, run the browser checks too. If you do not, list them for the developer, numbered, and start the summary with a Heads up line saying which checks were not run. That line starts "Heads up: not verified in a browser".
