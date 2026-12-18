@@ -67,6 +67,15 @@ export async function installedVersion(projectDir: string, name: string): Promis
   return null;
 }
 
+/** A framework package before auth-core, which every one of them builds on. */
+export const DETECT_ORDER: readonly GuideFramework[] = ['nextjs', 'svelte', 'react', 'angular', 'nestjs', 'express', 'javascript'];
+
+/** The framework of a project from the Bridge package its package.json (or node_modules) has; undefined when it has none. */
+export async function detectFramework(projectDir: string): Promise<GuideFramework | undefined> {
+  for (const framework of DETECT_ORDER) if ((await installedVersion(projectDir, npmNameOf(framework))) !== null) return framework;
+  return undefined;
+}
+
 /** The version npm's current tag points to for a package, or null when npm cannot say (offline, unknown package). */
 export async function newestVersion(fetchFn: Fetch, registry: string, name: string): Promise<string | null> {
   try {

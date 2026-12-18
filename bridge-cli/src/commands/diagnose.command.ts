@@ -4,7 +4,7 @@ import type { Command } from 'commander';
 import { apps, type App } from '../api/apps.js';
 import { listEvents } from '../api/settings.js';
 import { CliError } from '../core/errors.js';
-import { fillAddresses, whenText, GUIDE_FRAMEWORKS, installedVersion, isGuideFramework, npmNameOf, olderThan, type GuideFramework, type LinePick } from '../core/guide-lines.js';
+import { DETECT_ORDER, detectFramework, fillAddresses, whenText, GUIDE_FRAMEWORKS, isGuideFramework, npmNameOf, olderThan, type GuideFramework, type LinePick } from '../core/guide-lines.js';
 import { action, type Context, type Deps } from './context.js';
 import { lineFor, type ProjectOptions } from './guide.command.js';
 import { sinceOf } from './settings.command.js';
@@ -23,8 +23,7 @@ const PUBLIC_PREFIXES = ['VITE_', 'NEXT_PUBLIC_', 'REACT_APP_', 'PUBLIC_', 'NUXT
 const DEFAULT_ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local'];
 /** The 0.x line's settings (an app id, an API base URL, a callback URL): no 1.x package reads them. */
 const OLD_LINE_SETTING = /^(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_)?BRIDGE_(?:APP_ID|API_BASE_URL|CALLBACK_URL)$/;
-/** A framework package before auth-core, which every one of them builds on. */
-const INFER_ORDER: readonly GuideFramework[] = ['nextjs', 'svelte', 'react', 'angular', 'nestjs', 'express', 'javascript'];
+const INFER_ORDER = DETECT_ORDER;
 
 const isSecretName = (name: string) => /API_KEY|APP_KEY|SECRET|TOKEN|PASSWORD/i.test(name);
 const trimSlash = (value: string) => value.trim().replace(/\/+$/, '');
@@ -193,7 +192,8 @@ async function readEnvFiles(dir: string, files: readonly string[] | undefined): 
 
 /** The framework of a project: from its Bridge package in package.json, else the line most of whose settings its env sets. */
 async function inferFramework(ctx: Context, dir: string, names: readonly string[]): Promise<GuideFramework | undefined> {
-  for (const framework of INFER_ORDER) if ((await installedVersion(dir, npmNameOf(framework))) !== null) return framework;
+  const found = await detectFramework(dir);
+  if (found !== undefined) return found;
   if (names.length === 0) return undefined;
   let best: { framework: GuideFramework; score: number } | undefined;
   for (const framework of INFER_ORDER) {

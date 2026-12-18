@@ -6,6 +6,7 @@ import { normalizeIssuer, secureUrl } from '../core/urls.js';
 import { setEnvValue } from '../setup/env-file.js';
 import { APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile, serverUsesOf, svelteKitMajor, SERVER_USES, SVELTE_SETTINGS, type EnvSetting } from '../setup/sveltekit-env.js';
 import { lineFor } from './guide.command.js';
+import { detectFramework, fillAddresses, GUIDE_FRAMEWORKS, isGuideFramework, whenText, type About, type GuideFramework } from '../core/guide-lines.js';
 import { action, collect, type Deps } from './context.js';
 import { registerNativeAppsCommands } from './native-apps.command.js';
 import { registerTrafficLimitCommands } from './traffic-limit.command.js';
@@ -59,6 +60,63 @@ const withProfileOptions = (cmd: Command) =>
     .option('--terms-of-service <url>', 'Terms of service ("none" clears it)')
     .option('--support-contact <email|url>', 'Where a suspended person turns for help: an email address or an https address ("none" clears it)');
 
+/** about.json's address uses, as the app's address uses. */
+const ABOUT_USES: Readonly<Record<string, AddressUse>> = { origin: 'browser-origin', signInReturn: 'sign-in-return', defaultReturn: 'sign-in-return', emailLinks: 'email-links' };
+const OPTION_OF: Readonly<Record<string, string>> = { 'browser-origin': '--browser-origin', 'sign-in-return': '--sign-in-return', 'email-links': '--email-links' };
+
+/** A template's address as a pattern: `{appUrl}` is any origin. */
+const templateMatches = (template: string, url: string): boolean => {
+  const trim = (each: string) => each.trim().replace(/\/+$/, '');
+  const pattern = trim(template).split('{appUrl}').map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('https?://[^/]+');
+  return new RegExp(`^${pattern}$`).test(trim(url));
+};
+
+/**
+ * The addresses `app create` registers: with the package's about.json, exactly the ones it lists (filled from the app's
+ * own address; one listed only `when` something applies is a note, not registered), and an address typed in must be
+ * one it lists. Without an about.json, only the addresses typed in.
+ */
+export function addressPlan(
+  about: About | null,
+  pkg: string | null,
+  appUrl: string | null,
+  typed: { signInReturn: readonly string[]; emailLinks: readonly string[]; browserOrigin: readonly string[] },
+): { addresses: { url: string; uses: AddressUse[] }[]; defaultReturn?: string; notes: string[] } {
+  const byUrl = new Map<string, Set<AddressUse>>();
+  const add = (url: string, use: AddressUse) => byUrl.set(url, (byUrl.get(url) ?? new Set<AddressUse>()).add(use));
+  const given: [string, AddressUse][] = [...typed.signInReturn.map((url): [string, AddressUse] => [url, 'sign-in-return']), ...typed.emailLinks.map((url): [string, AddressUse] => [url, 'email-links']), ...typed.browserOrigin.map((url): [string, AddressUse] => [url, 'browser-origin'])];
+  const notes: string[] = [];
+  let defaultReturn: string | undefined;
+  if (about !== null) {
+    const name = pkg ?? about.package;
+    for (const [url, use] of given) {
+      const listed = Object.entries(about.addresses).filter(([each]) => ABOUT_USES[each] === use).map(([, address]) => address.value);
+      if (listed.length === 0) throw new CliError('invalid', `${name} lists no ${use} address, so ${OPTION_OF[use] ?? use} ${url} would be unused configuration. Addresses come from the package's guide (its about.json) and are never guessed.`, { hint: `Leave ${OPTION_OF[use] ?? use} out; \`bridge guide <framework>\` names the addresses the package uses.` });
+      if (!listed.some((template) => templateMatches(template, url))) throw new CliError('invalid', `${name}'s guide names ${listed.join(' or ')} as its ${use} address, not ${url}. Give only the exact address the guide names, or --url <your app's address> to fill it in.`);
+      add(url, use);
+    }
+    if (appUrl !== null) {
+      for (const [use, { url, when }] of Object.entries(fillAddresses(about.addresses, appUrl))) {
+        const kind = ABOUT_USES[use];
+        if (kind === undefined) continue;
+        if (when !== undefined) {
+          notes.push(`${name} uses ${url} as its ${use} address only ${whenText(when)}; it was not registered. If the project does that: \`bridge app address add ${url} --use ${kind}\`.`);
+          continue;
+        }
+        add(url, kind);
+        if (use === 'defaultReturn') defaultReturn = url;
+      }
+    }
+    if (defaultReturn === undefined && about.addresses['defaultReturn'] === undefined) defaultReturn = typed.signInReturn[0];
+    else if (defaultReturn === undefined) defaultReturn = typed.signInReturn.find((url) => templateMatches((about.addresses['defaultReturn'] as { value: string }).value, url));
+  } else {
+    for (const [url, use] of given) add(url, use);
+    defaultReturn = typed.signInReturn[0];
+  }
+  const addresses = [...byUrl].map(([url, uses]) => ({ url, uses: checkUses([...uses]) as AddressUse[] }));
+  return { addresses, ...(defaultReturn === undefined ? {} : { defaultReturn }), notes };
+}
+
 /** `--server-code`: none, or endpoints and rendering (comma-separated), as about.json's `when` words. */
 function serverUsesGiven(typed: string): string[] {
   const words = typed.split(',').map((each) => each.trim().toLowerCase()).filter((each) => each !== '');
@@ -92,29 +150,38 @@ export function registerAppCommands(program: Command, deps: Deps): void {
   withProfileOptions(
     app
       .command('create')
-      .description('Create an app, and choose it for the commands that follow')
+      .description("Create an app, and choose it for the commands that follow. Its addresses come from the project's Bridge package guide (its about.json) and are never guessed: with the framework known (from package.json in --dir, or --framework) and --url, it registers exactly the addresses that package lists, and none for a backend-only package such as NestJS or Express; otherwise none, and it names the command that registers them later")
       .requiredOption('--name <name>', 'The app\'s name')
-      .option('--sign-in-return <url>', 'An address sign-in may return to; repeat for several', collect)
-      .option('--email-links <url>', 'The page email links (sign-up, password reset, invites) open', collect)
-      .option('--browser-origin <origin>', 'An origin whose pages may call Bridge from the browser; repeat for several', collect)
+      .option('--framework <name>', `The project's framework, when its package.json does not say: ${GUIDE_FRAMEWORKS.join(', ')}`)
+      .option('--dir <path>', "The project's folder, whose package.json names its Bridge package (default: here)")
+      .option('--url <origin>', "The project's own address, e.g. http://localhost:5173: fills in the addresses its package's guide names")
+      .option('--sign-in-return <url>', "Only the exact address the package's guide names as its sign-in return; never a guess. Usually not needed: --url takes it from the guide", collect)
+      .option('--email-links <url>', "Only the exact address the package's guide names for email links; never a guess. Usually not needed: --url takes it from the guide", collect)
+      .option('--browser-origin <origin>', "Only the exact origin the package's guide names; never a guess. Usually not needed: --url takes it from the guide", collect)
       .option('--mode <mode>', 'development | production (default: follows the main address)')
       .option('--main <origin>', 'The main address: its domain is where passkeys belong (listed if it is not)')
       .option('--no-use', 'Create it without choosing it'),
   ).action(
-    action(deps, async (ctx, opts: ProfileOptions & { signInReturn?: string[]; emailLinks?: string[]; browserOrigin?: string[]; use?: boolean; mode?: string; main?: string }) => {
-      const c = await ctx.client();
-      const byUrl = new Map<string, Set<string>>();
-      const add = (urls: string[] | undefined, use: string) => urls?.forEach((url) => byUrl.set(url, (byUrl.get(url) ?? new Set()).add(use)));
-      add(opts.signInReturn, 'sign-in-return');
-      add(opts.emailLinks, 'email-links');
-      add(opts.browserOrigin, 'browser-origin');
+    action(deps, async (ctx, opts: ProfileOptions & { signInReturn?: string[]; emailLinks?: string[]; browserOrigin?: string[]; use?: boolean; mode?: string; main?: string; framework?: string; dir?: string; url?: string }) => {
       if (opts.mode !== undefined && opts.mode !== 'development' && opts.mode !== 'production') throw new CliError('invalid', `--mode is development or production: ${opts.mode}`);
-      const addresses = [...byUrl].map(([url, uses]) => ({ url, uses: checkUses([...uses]) }));
+      if (opts.framework !== undefined && !isGuideFramework(opts.framework)) throw new CliError('invalid', `${opts.framework} is not a framework: ${GUIDE_FRAMEWORKS.join(', ')}.`);
+      let appUrl: string | null = null;
+      if (opts.url !== undefined) {
+        const parsed = secureUrl(opts.url);
+        if (parsed === null || parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') throw new CliError('invalid', `--url is your app's origin, https (http only on localhost), with no path: ${opts.url}`);
+        appUrl = parsed.origin;
+      }
+      const dir = resolve(opts.dir ?? '.');
+      const framework = (opts.framework as GuideFramework | undefined) ?? (await detectFramework(dir));
+      const pick = framework === undefined ? null : await lineFor(ctx, framework, { project: dir }).catch(() => null);
+      const about = pick?.about ?? null;
+      const plan = addressPlan(about, pick?.package ?? null, appUrl, { signInReturn: opts.signInReturn ?? [], emailLinks: opts.emailLinks ?? [], browserOrigin: opts.browserOrigin ?? [] });
+      const c = await ctx.client();
       const made = await apps.create(c, {
         ...profile(opts),
         name: opts.name as string,
-        ...(addresses.length === 0 ? {} : { addresses }),
-        ...(opts.signInReturn?.[0] === undefined ? {} : { defaultReturn: opts.signInReturn[0] }),
+        ...(plan.addresses.length === 0 ? {} : { addresses: plan.addresses }),
+        ...(plan.defaultReturn === undefined ? {} : { defaultReturn: plan.defaultReturn }),
         ...(opts.mode === undefined ? {} : { mode: opts.mode as 'development' | 'production' }),
         ...(opts.main === undefined ? {} : { main: opts.main }),
       });
@@ -126,6 +193,17 @@ export function registerAppCommands(program: Command, deps: Deps): void {
         });
         ctx.io.info(`Created ${made.name} (${made.id}); commands now act on it.`);
       }
+      const later = "`bridge doctor --url <your app's address>` in the project names each address its Bridge package uses, with the command that registers it";
+      if (about === null && plan.addresses.length === 0) {
+        ctx.io.info(framework === undefined
+          ? `No Bridge package was found in ${dir} (and no --framework given), so no addresses were registered: they come from the package's guide and are never guessed. Once the package is installed, ${later}.`
+          : `The guide for ${pick?.package ?? framework} could not be read, so no addresses were registered: they come from the guide and are never guessed. Later, ${later}.`);
+      } else if (about !== null && Object.keys(about.addresses).length === 0) {
+        ctx.io.info(`${about.package} lists no app addresses (a backend-only package), so none were registered.`);
+      } else if (about !== null && appUrl === null && plan.addresses.length === 0) {
+        ctx.io.info(`No addresses were registered: ${about.package}'s guide names them from the app's own address, and no --url was given. Now ${later}.`);
+      }
+      for (const note of plan.notes) ctx.io.info(note);
       ctx.io.result(made);
     }),
   );
