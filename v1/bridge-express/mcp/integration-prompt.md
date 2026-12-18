@@ -32,7 +32,7 @@ There is no API base URL and no app id setting: everything else (key set, revoca
 
 Over MCP: `create_app`, or `use_app` for an existing one. From a terminal (CLI 1.0, `npm i -g @nebulr-group/bridge-cli@alpha`): `bridge auth login`, then `bridge app create --name "<name>"` or `bridge app use <id>`.
 
-An API has no addresses of its own in Bridge: browser origins, the email-links page and sign-in returns belong to the frontend that signs people in, and its guide sets them.
+Create it **without addresses**: `bridge app create --name "<name>"` and nothing more. An API has no addresses of its own in Bridge: browser origins, the email-links page and sign-in returns belong to the frontend that signs people in, and its guide sets them. Never guess one.
 
 ## 2. Install
 
