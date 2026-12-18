@@ -78,6 +78,40 @@ describe('bridge guide', () => {
     expect((await cli.run(['guide', 'mechanisms', '--json'], { fetch: fetchGuides })).data).toEqual({ topic: 'mechanisms', markdown: '# Mechanisms' });
   });
 
+  it('takes a framework and a topic in either order, with the MCP topic names and their aliases, or as flags (TBP-1348)', async () => {
+    const texts = async (...args: string[]) => (await cli.run(['guide', ...args], { fetch: fetchGuides })).texts;
+    expect(await texts('nestjs', 'auth')).toEqual(['# Nest auth']);
+    expect(await texts('auth', 'nestjs')).toEqual(['# Nest auth']);
+    expect(await texts('nestjs', 'flags')).toEqual(['# Nest flags']);
+    expect(await texts('nestjs', 'feature-flags')).toEqual(['# Nest flags']);
+    expect(await texts('feature-flags', 'nestjs')).toEqual(['# Nest flags']);
+    expect(await texts('flags', 'nestjs')).toEqual(['# Nest flags']);
+    expect(await texts('billing', 'svelte')).toEqual(['# Svelte billing']);
+    expect(await texts('nestjs', '--topic', 'auth')).toEqual(['# Nest auth']);
+    expect(await texts('--framework', 'nestjs', '--topic', 'auth')).toEqual(['# Nest auth']);
+    expect(await texts('--topic', 'auth', 'nestjs')).toEqual(['# Nest auth']);
+    expect(await texts('flags', '--framework', 'nestjs')).toEqual(['# Nest flags']);
+    expect(await texts('nextjs', 'integration', '--installed', '1.0.0-alpha.4')).toEqual(['# Next integration']);
+    // A framework-agnostic topic ignores the framework, as the MCP server does.
+    expect(await texts('nestjs', 'mechanisms')).toEqual(['# Mechanisms']);
+    expect(await texts('flags-master')).toEqual(['# Flags master']);
+    expect((await cli.run(['guide', 'auth', 'nestjs', '--json'], { fetch: fetchGuides })).data).toMatchObject({ topic: 'nestjs:auth', markdown: '# Nest auth' });
+  });
+
+  it('an unknown topic lists the valid ones, the framework\'s own from its about.json (TBP-1348)', async () => {
+    const next = await cli.run(['guide', 'nextjs', 'cobol'], { fetch: fetchGuides });
+    expect(next.error).toMatchObject({ code: 'invalid' });
+    expect(next.error?.['message']).toContain('cobol is not a guide topic. For nextjs: integration, auth, feature-flags. Without one: master,');
+    const nest = await cli.run(['guide', 'cobol', 'nestjs'], { fetch: fetchGuides });
+    expect(nest.error?.['message']).toContain('For nestjs: integration, auth, feature-flags, billing, team, branding.');
+    const none = await cli.run(['guide', 'cobol'], { fetch: fetchGuides });
+    expect(none.error?.['message']).toContain('With a framework: integration, auth, feature-flags, billing, team, branding. Without one: master, flags-master, billing-master');
+    const unnamed = await cli.run(['guide', 'auth'], { fetch: fetchGuides });
+    expect(unnamed.error).toMatchObject({ code: 'invalid' });
+    expect(unnamed.error?.['message']).toContain('per framework');
+    expect((await cli.run(['guide', 'auth', 'billing'], { fetch: fetchGuides })).error?.['message']).toContain('Give one topic');
+  });
+
   it('reads every guide live from the guides branch, 1.0 folder, and never from main', async () => {
     await cli.run(['guide'], { fetch: fetchGuides });
     await cli.run(['guide', 'svelte', 'auth'], { fetch: fetchGuides });

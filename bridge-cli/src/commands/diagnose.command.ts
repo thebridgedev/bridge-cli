@@ -93,12 +93,29 @@ export function diagnose(app: App, env: Readonly<Record<string, string>>, pick: 
       differences.push({ code: 'SECRET_IN_PUBLIC_VAR', severity: 'error', variable: name, message: `${name} is compiled into the browser bundle, so anyone can read the secret it holds.`, fix: `Rename it to a server-only variable, read it only in server code, and rotate the key it exposed: \`bridge key revoke <id>\` then \`bridge key code\`.` });
     }
   }
-  if (returns.length === 0) {
-    differences.push({ code: 'NO_CALLBACK_URI', severity: 'error', message: 'The app has no sign-in return address, so every sign-in that returns to the app is refused.', fix: "Add your project's callback with `bridge app address add <url> --use sign-in-return`." });
-  } else if (app.defaultReturn === null || app.defaultReturn === undefined) {
-    differences.push({ code: 'NO_DEFAULT_CALLBACK', severity: 'warning', message: 'The app has no default sign-in return, so a sign-in that names none has nowhere to return to.', fix: 'Choose one: `bridge app default-return <url>`.' });
-  }
   const about = pick?.about ?? null;
+  // A sign-in return is asked for only when the package's about.json lists one (signInReturn, or a defaultReturn, which
+  // must be one): a backend-only package lists none. Listed only `when` something applies, its absence is a note.
+  // Without an about.json the package is unknown, and every app that signs people in needs one.
+  const needOf = (uses: readonly string[]): { when?: readonly string[] } | null => {
+    if (about === null) return {};
+    const listed = uses.map((use) => about.addresses[use]).filter((each): each is NonNullable<typeof each> => each !== undefined);
+    if (listed.length === 0) return null;
+    if (listed.some((each) => each.when === undefined)) return {};
+    return { when: [...new Set(listed.flatMap((each) => each.when ?? []))] };
+  };
+  const returnNeed = needOf(['signInReturn', 'defaultReturn']);
+  const defaultNeed = needOf(['defaultReturn']);
+  const pkg = pick?.package ?? 'the package';
+  if (returnNeed !== null && returns.length === 0) {
+    const fix = "Add your project's callback with `bridge app address add <url> --use sign-in-return`.";
+    if (returnNeed.when !== undefined) notes.push(`The app has no sign-in return address; for ${pkg} it is only ${whenText(returnNeed.when)}. If the project does that: ${fix}`);
+    else differences.push({ code: 'NO_CALLBACK_URI', severity: 'error', message: 'The app has no sign-in return address, so every sign-in that returns to the app is refused.', fix });
+  } else if (returnNeed !== null && defaultNeed !== null && (app.defaultReturn === null || app.defaultReturn === undefined)) {
+    const fix = 'Choose one: `bridge app default-return <url>`.';
+    if (defaultNeed.when !== undefined) notes.push(`The app has no default sign-in return; for ${pkg} it is only ${whenText(defaultNeed.when)}. If the project does that: ${fix}`);
+    else differences.push({ code: 'NO_DEFAULT_CALLBACK', severity: 'warning', message: 'The app has no default sign-in return, so a sign-in that names none has nowhere to return to.', fix });
+  }
   if (pick !== null && about !== null) {
     const own = new Set(about.settings.map((setting) => setting.name));
     for (const setting of about.settings) {

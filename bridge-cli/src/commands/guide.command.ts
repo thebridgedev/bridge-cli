@@ -181,6 +181,18 @@ export async function lineFor(ctx: Context, framework: GuideFramework, options: 
   return pickLine(framework, installed || null, () => newestVersion(ctx.deps.fetch, registry, npmNameOf(framework)), (line) => readAbout(ctx, framework, line));
 }
 
+/** The per-framework topics, as Bridge's MCP get_integration_guide names them, and the other names a topic is asked by. */
+const MCP_TOPICS = ['integration', 'auth', 'feature-flags', 'billing', 'team', 'branding'] as const;
+const TOPIC_ALIASES: Readonly<Record<string, string>> = { flags: 'feature-flags', 'feature-flag': 'feature-flags', flag: 'feature-flags', teams: 'team', login: 'auth', theming: 'branding' };
+/** A per-framework topic as asked (`auth`, `flags`, `feature-flags`, `sdk-auth`), as the feature it is; undefined when it is none. */
+export const featureOf = (asked: string): string | undefined => {
+  const name = asked.trim().toLowerCase();
+  const feature = TOPIC_ALIASES[name] ?? name;
+  return feature in FEATURES ? feature : undefined;
+};
+/** The framework-agnostic topics the MCP server serves with no framework. */
+const SHARED_TOPICS: readonly string[] = Object.keys(MASTERS);
+
 /** The topic of a feature in about.json. */
 const topicOf = (feature: string): string => (feature === 'sdk-auth' ? 'auth' : feature);
 
@@ -229,6 +241,20 @@ async function decisionGuide(ctx: Context, domain: string): Promise<string> {
   return standIn === undefined ? note : `${note}\n\nUntil then, the closest guide is the ${standIn} master:\n\n---\n\n${await master(ctx, standIn)}`;
 }
 
+/** The topics a framework has, for an answer that lists them: its about.json's, else every per-framework topic. */
+async function topicsOf(ctx: Context, framework: GuideFramework, options: ProjectOptions): Promise<readonly string[]> {
+  const pick = await lineFor(ctx, framework, options).catch(() => null);
+  const topics = pick?.about?.topics ?? [];
+  return topics.length > 0 ? topics : framework === 'javascript' ? ['integration', 'server'] : MCP_TOPICS;
+}
+
+/** A topic that is no topic: refused with the topics there are, the framework's own from its about.json. */
+async function unknownTopic(ctx: Context, asked: string, framework: GuideFramework | undefined, options: ProjectOptions): Promise<never> {
+  const own = framework === undefined ? MCP_TOPICS : await topicsOf(ctx, framework, options);
+  const valid = `${framework === undefined ? 'With a framework' : `For ${framework}`}: ${own.join(', ')}. Without one: ${SHARED_TOPICS.join(', ')}.`;
+  throw new CliError('invalid', `${asked} is not a guide topic. ${valid}`, { hint: framework === undefined ? `\`bridge guide <framework> <topic>\`, e.g. \`bridge guide nestjs auth\`; frameworks: ${ALL_FRAMEWORKS.join(', ')}.` : `\`bridge guide ${framework} <topic>\`, e.g. \`bridge guide ${framework} ${own[1] ?? own[0] ?? 'integration'}\`.` });
+}
+
 export function registerGuideCommands(program: Command, deps: Deps): void {
   const emit = (ctx: Context, topic: string, markdown: string, given: boolean | undefined, facts: Record<string, unknown> = {}): void => {
     // `--json` is on `guide` and on each guide: whichever was typed.
@@ -243,12 +269,44 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
     command
       .option('--project <dir>', "The project's folder: its package.json says which version of the package it has (default: the current folder)")
       .option('--installed <version>', "The package version the project has, instead of reading its package.json");
-  const guide = program
-    .command('guide')
-    .description('Integration guides: run with no arguments for the master integration prompt')
-    .option('--json', 'Give a JSON envelope instead of the markdown')
-    .allowExcessArguments(false)
-    .action(action(deps, async (ctx, opts: { json?: boolean }) => emit(ctx, 'master', await master(ctx, 'master'), opts.json)));
+  // `bridge guide` takes --framework, --topic, --project and --installed too, and commander gives an option `guide` knows
+  // to `guide` wherever it is typed: a guide reads them from both, its own winning.
+  const withParent = <T extends object>(ctx: Context, own: T): T => ({ ...(ctx.options as object), ...own }) as T;
+  const serveFramework = async (ctx: Context, framework: GuideFramework, asked: string | undefined, opts: ProjectOptions & { json?: boolean }): Promise<void> => {
+    const wanted = asked === undefined ? 'integration' : featureOf(asked);
+    if (wanted === undefined) return unknownTopic(ctx, asked as string, framework, opts);
+    const found = await frameworkGuide(ctx, framework, wanted, opts);
+    if (found.text === null) throw new CliError('not-found', `There is no ${wanted} guide for ${found.pick.package} (line ${String(found.pick.line)}) yet.`, { hint: `Topics for ${framework}: ${(await topicsOf(ctx, framework, opts)).join(', ')}. \`bridge guide list\` shows which guides exist per framework.` });
+    emit(ctx, `${framework}:${wanted}`, found.text, opts.json, lineFacts(found.pick));
+  };
+  const guide = projectOptions(
+    program
+      .command('guide')
+      .description('Integration guides: run with no arguments for the master integration prompt; `bridge guide <framework> [topic]` for a framework\'s guide')
+      .argument('[framework-or-topic]', `A framework (${ALL_FRAMEWORKS.join(', ')}) or a topic`)
+      .argument('[topic]', `With a framework, the topic: ${MCP_TOPICS.join(', ')} (default integration)`)
+      .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
+      .option('--topic <name>', `A topic: ${[...MCP_TOPICS, ...SHARED_TOPICS].join(', ')}`)
+      .option('--json', 'Give a JSON envelope instead of the markdown'),
+  ).action(
+    action(deps, async (ctx, first: string | undefined, second: string | undefined, opts: ProjectOptions & { framework?: string; topic?: string; json?: boolean }) => {
+      // Either order, as the MCP get_integration_guide takes them: `bridge guide auth nestjs`, `bridge guide --topic auth --framework nestjs`.
+      const given = [first, second].filter((each): each is string => each !== undefined);
+      const named = given.filter((each) => isGuideFramework(each.toLowerCase()));
+      if (opts.framework !== undefined && !isGuideFramework(opts.framework)) throw new CliError('invalid', `${opts.framework} is not a framework Bridge has a package for: ${ALL_FRAMEWORKS.join(', ')}.`);
+      if (named.length > 1 || (named.length > 0 && opts.framework !== undefined && named[0]?.toLowerCase() !== opts.framework)) throw new CliError('invalid', 'Give one framework.', { hint: '`bridge guide <framework> <topic>`, e.g. `bridge guide nestjs auth`.' });
+      const framework = (opts.framework ?? named[0]?.toLowerCase()) as GuideFramework | undefined;
+      const topics = [...given.filter((each) => !isGuideFramework(each.toLowerCase())), ...(opts.topic === undefined ? [] : [opts.topic])];
+      if (topics.length > 1) throw new CliError('invalid', `Give one topic, not ${topics.join(' and ')}.`, { hint: '`bridge guide <framework> <topic>`, e.g. `bridge guide nestjs auth`.' });
+      const topic = topics[0]?.trim().toLowerCase();
+      if (topic === undefined) return framework === undefined ? emit(ctx, 'master', await master(ctx, 'master'), opts.json) : serveFramework(ctx, framework, undefined, opts);
+      // The framework-agnostic topics ignore a framework, as the MCP server does.
+      if (topic in MASTERS) return emit(ctx, topic, await master(ctx, topic), opts.json);
+      if (featureOf(topic) === undefined) return unknownTopic(ctx, topic, framework, opts);
+      if (framework === undefined) throw new CliError('invalid', `The ${topic} guide is per framework: name one.`, { hint: `\`bridge guide <framework> ${topic}\`, e.g. \`bridge guide nestjs ${topic}\`; frameworks: ${ALL_FRAMEWORKS.join(', ')}.` });
+      return serveFramework(ctx, framework, topic, opts);
+    }),
+  );
 
   guide
     .command('list')
@@ -283,13 +341,17 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
     projectOptions(
       guide
         .command(topic)
-        .description(`The ${topic === 'flags' ? 'feature flags' : 'billing'} integration prompt (with --framework, that framework's guide for the project's version)`)
+        .argument('[framework]', `With a framework (${ALL_FRAMEWORKS.join(', ')}), that framework's guide; the same as --framework`)
+        .description(`The ${topic === 'flags' ? 'feature flags' : 'billing'} integration prompt (with a framework, that framework's guide for the project's version)`)
         .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
         .option('--json', 'Give a JSON envelope instead of the markdown'),
     ).action(
-      action(deps, async (ctx, opts: ProjectOptions & { framework?: string; json?: boolean }) => {
-        if (opts.framework === undefined) return emit(ctx, topic, await master(ctx, `${topic}-master`), opts.json);
-        const found = await frameworkGuide(ctx, opts.framework, topic === 'flags' ? 'feature-flags' : 'billing', opts);
+      action(deps, async (ctx, named: string | undefined, own: ProjectOptions & { framework?: string; json?: boolean }) => {
+        const opts = withParent(ctx, own);
+        if (named !== undefined && opts.framework !== undefined && named !== opts.framework) throw new CliError('invalid', 'Give one framework.');
+        const framework = named ?? opts.framework;
+        if (framework === undefined) return emit(ctx, topic, await master(ctx, `${topic}-master`), opts.json);
+        const found = await frameworkGuide(ctx, framework, topic === 'flags' ? 'feature-flags' : 'billing', opts);
         if (found.text === null) throw new CliError('not-found', `There is no ${topic} guide for ${found.pick.package} (line ${String(found.pick.line)}) yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
         emit(ctx, topic, found.text, opts.json, lineFacts(found.pick));
       }),
@@ -316,16 +378,18 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
     projectOptions(
       guide
         .command(framework)
-        .argument('[feature]', `One of: ${Object.keys(FEATURES).join(', ')} (default integration)`)
-        .description(framework === 'javascript' ? "The guide for any other JavaScript app (auth-core), for the project's version: integration, or server" : `The integration guide for ${framework}, for the project's version`)
+        .argument('[topic]', `One of: ${framework === 'javascript' ? 'integration, server' : MCP_TOPICS.join(', ')} (default integration)`)
+        .description(framework === 'javascript' ? "The guide for any other JavaScript app (auth-core), for the project's version: integration, or server" : `The integration guide for ${framework}, for the project's version; a topic for another guide`)
+        .option('--topic <name>', 'The topic, instead of the argument')
         .option('--json', 'Give a JSON envelope instead of the markdown'),
     ).action(
-      action(deps, async (ctx, feature: string | undefined, opts: ProjectOptions & { json?: boolean }) => {
-        const wanted = feature ?? 'integration';
-        if (!(wanted in FEATURES)) throw new CliError('invalid', `${wanted} is not a feature: ${Object.keys(FEATURES).join(', ')}.`);
-        const found = await frameworkGuide(ctx, framework, wanted, opts);
-        if (found.text === null) throw new CliError('not-found', `There is no ${wanted} guide for ${found.pick.package} (line ${String(found.pick.line)}) yet.`, { hint: '`bridge guide list` shows which guides exist per framework.' });
-        emit(ctx, `${framework}:${wanted}`, found.text, opts.json, lineFacts(found.pick));
+      action(deps, async (ctx, feature: string | undefined, own: ProjectOptions & { topic?: string; json?: boolean }) => {
+        const opts = withParent(ctx, own);
+        if (feature !== undefined && opts.topic !== undefined && featureOf(feature) !== featureOf(opts.topic)) throw new CliError('invalid', `Give one topic, not ${feature} and ${opts.topic}.`);
+        const asked = feature ?? opts.topic;
+        // A framework-agnostic topic ignores the framework, as the MCP server does.
+        if (asked !== undefined && asked.trim().toLowerCase() in MASTERS) return emit(ctx, asked.trim().toLowerCase(), await master(ctx, asked.trim().toLowerCase()), opts.json);
+        await serveFramework(ctx, framework as GuideFramework, asked, opts);
       }),
     );
   }
@@ -337,7 +401,8 @@ export function registerGuideCommands(program: Command, deps: Deps): void {
         .option('--framework <name>', `One of: ${ALL_FRAMEWORKS.join(', ')}`)
         .option('--json', 'Give a JSON envelope instead of the markdown'),
     ).action(
-      action(deps, async (ctx, opts: ProjectOptions & { framework?: string; json?: boolean }) => {
+      action(deps, async (ctx, own: ProjectOptions & { framework?: string; json?: boolean }) => {
+        const opts = withParent(ctx, own);
         const parts = [`# ${journey.name} — a Bridge journey`, '', ...journey.steps, '', QUESTIONS];
         if (journey.decision !== null) parts.push('', `## Decision guide: ${journey.decision}`, '', await decisionGuide(ctx, journey.decision));
         if (opts.framework !== undefined && journey.feature !== null) {

@@ -1,25 +1,80 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 /**
  * SvelteKit 3 reads an environment variable only once the app declares it in `src/env.ts` (`defineEnvVars`); without
- * the declaration `$app/env/*` and `$env/dynamic/*` hold nothing for it, even when it is set. bridge-svelte reads the
- * issuer on the page and the app key on the server, so `bridge app setup` declares both there. SvelteKit 2
- * reads `.env` as it is and needs nothing.
+ * the declaration `$app/env/*` and `$env/dynamic/*` hold nothing for it, even when it is set. `bridge app setup` declares
+ * there the settings bridge-svelte's about.json lists for the project's setup: the issuer always, a server secret such as
+ * the app key only when the project has the server code it is for (its `when`). SvelteKit 2 reads `.env` as it is and
+ * needs nothing.
  */
 
 /** The app key's variable: bridge-svelte's server checks tokens with it. */
 export const APP_KEY_VAR = 'BRIDGE_APP_KEY';
 
+/** What a SvelteKit project runs on the server, in about.json's `when` words. */
+export const SERVER_USES = ['server-endpoints', 'server-rendering'] as const;
+export type ServerUse = (typeof SERVER_USES)[number];
+
+/** A setting to declare: its name, whether the browser reads it, and the `when` it is needed under (none: always). */
+export interface EnvSetting {
+  readonly name: string;
+  readonly where: 'server' | 'browser';
+  readonly when?: readonly string[];
+  /** How its value is found (about.json's `value`): `issuer` for the issuer. */
+  readonly value?: string;
+  /** Set in another file (e.g. src/environments/environment.ts): never declared in env.ts. */
+  readonly file?: string;
+}
+
+/** bridge-svelte 1.0's settings, as its about.json lists them: used only when the guides cannot be read. */
+export const SVELTE_SETTINGS: readonly EnvSetting[] = [
+  { name: 'PUBLIC_BRIDGE_ISSUER', where: 'browser', value: 'issuer' },
+  { name: APP_KEY_VAR, where: 'server', when: ['server-endpoints', 'server-rendering'] },
+  { name: 'BRIDGE_SESSION_SECRET', where: 'server', when: ['server-rendering'] },
+];
+
+/** Whether a setting's `when` applies to a setup that runs `uses` on the server. `server` is any server code. */
+export const applies = (when: readonly string[] | undefined, uses: readonly string[]): boolean =>
+  when === undefined || when.some((each) => uses.includes(each) || (each === 'server' && uses.length > 0));
+
 /**
- * The declarations, as the bridge-svelte docs write them. The key has a schema that accepts no value, so SvelteKit does
- * not ask for it while it builds (a build in CI has no secret); bridge-svelte's server refuses to start without it.
+ * The declarations for a setup, as the bridge-svelte docs write them: the settings whose `when` applies, the issuer's
+ * under `issuerVar`. A server setting has a schema that accepts no value, so SvelteKit does not ask for it while it
+ * builds (a build in CI has no secret); bridge-svelte's server refuses to start without the ones it needs.
  */
-export function declarationsFor(issuerVar: string): [string, string][] {
-  return [
-    [issuerVar, '{ public: true }'],
-    [APP_KEY_VAR, '{ schema: (value) => value }'],
-  ];
+export function declarationsFor(issuerVar: string, settings: readonly EnvSetting[] = SVELTE_SETTINGS, uses: readonly string[] = SERVER_USES, issuerName = 'PUBLIC_BRIDGE_ISSUER'): [string, string][] {
+  const out: [string, string][] = [];
+  for (const setting of settings) {
+    if (setting.file !== undefined || !applies(setting.when, uses)) continue;
+    const name = setting.name === issuerName ? issuerVar : setting.name;
+    if (out.some(([each]) => each === name)) continue;
+    out.push([name, setting.where === 'browser' ? '{ public: true }' : '{ schema: (value) => value }']);
+  }
+  if (!out.some(([each]) => each === issuerVar)) out.unshift([issuerVar, '{ public: true }']);
+  return out;
+}
+
+/** What a SvelteKit project runs on the server, from its files: `+server` routes are endpoints; `+page.server`, `+layout.server` and `hooks.server` server rendering. */
+export async function serverUsesOf(projectDir: string): Promise<ServerUse[]> {
+  const found = new Set<ServerUse>();
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (depth > 12) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) await walk(join(dir, entry.name), depth + 1);
+      } else if (/^\+server\.[cm]?[jt]s$/.test(entry.name)) found.add('server-endpoints');
+      else if (/^(\+page\.server|\+layout\.server|hooks\.server)\.[cm]?[jt]s$/.test(entry.name)) found.add('server-rendering');
+    }
+  };
+  await walk(join(projectDir, 'src'), 0);
+  return SERVER_USES.filter((each) => found.has(each));
 }
 
 /** The SvelteKit major a project uses: the installed one, else the one its package.json asks for; null for none. */
@@ -95,13 +150,12 @@ export interface EnvDeclarations {
 }
 
 /**
- * Declares the issuer's variable and the app key in the project's `src/env.ts` (or `src/env.js`) on SvelteKit 3 and
+ * Declares `declarations` (from `declarationsFor`) in the project's `src/env.ts` (or `src/env.js`) on SvelteKit 3 and
  * later. Null on SvelteKit 2 or a project that is not SvelteKit: nothing to do.
  */
-export async function declareSvelteKitEnv(projectDir: string, issuerVar: string): Promise<EnvDeclarations | null> {
+export async function declareSvelteKitEnv(projectDir: string, declarations: [string, string][]): Promise<EnvDeclarations | null> {
   const major = await svelteKitMajor(projectDir);
   if (major === null || major < 3) return null;
-  const declarations = declarationsFor(issuerVar);
   for (const name of ['env.ts', 'env.js']) {
     const file = join(projectDir, 'src', name);
     let text: string;

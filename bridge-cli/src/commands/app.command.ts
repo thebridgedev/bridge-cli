@@ -4,7 +4,8 @@ import { ADDRESS_USES, apps, checkUses, type AddressUse, type AppFields } from '
 import { CliError } from '../core/errors.js';
 import { normalizeIssuer, secureUrl } from '../core/urls.js';
 import { setEnvValue } from '../setup/env-file.js';
-import { APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile } from '../setup/sveltekit-env.js';
+import { APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile, serverUsesOf, svelteKitMajor, SERVER_USES, SVELTE_SETTINGS, type EnvSetting } from '../setup/sveltekit-env.js';
+import { lineFor } from './guide.command.js';
 import { action, collect, type Deps } from './context.js';
 import { registerNativeAppsCommands } from './native-apps.command.js';
 import { registerTrafficLimitCommands } from './traffic-limit.command.js';
@@ -57,6 +58,16 @@ const withProfileOptions = (cmd: Command) =>
     .option('--privacy-policy <url>', 'Privacy policy ("none" clears it)')
     .option('--terms-of-service <url>', 'Terms of service ("none" clears it)')
     .option('--support-contact <email|url>', 'Where a suspended person turns for help: an email address or an https address ("none" clears it)');
+
+/** `--server-code`: none, or endpoints and rendering (comma-separated), as about.json's `when` words. */
+function serverUsesGiven(typed: string): string[] {
+  const words = typed.split(',').map((each) => each.trim().toLowerCase()).filter((each) => each !== '');
+  if (words.length === 1 && (words[0] === 'none' || words[0] === 'browser')) return [];
+  const uses = words.map((each) => (each.startsWith('server-') ? each : `server-${each}`));
+  const wrong = uses.filter((each) => !(SERVER_USES as readonly string[]).includes(each));
+  if (words.length === 0 || wrong.length > 0) throw new CliError('invalid', `--server-code is none, endpoints, rendering or endpoints,rendering: ${typed}`);
+  return [...new Set(uses)];
+}
 
 const USES = `one of ${ADDRESS_USES.join(', ')}; repeat for several`;
 
@@ -183,14 +194,16 @@ export function registerAppCommands(program: Command, deps: Deps): void {
 
   app
     .command('setup')
-    .description('Hook up your project to the app: its issuer into your .env file, on SvelteKit 3 the issuer and BRIDGE_APP_KEY declared in src/env.ts, and your dev address as a browser origin and email-links page')
+    .description("Hook up your project to the app: its issuer into your .env file, on SvelteKit 3 the settings bridge-svelte reads for your setup declared in src/env.ts (a server secret such as BRIDGE_APP_KEY only with server code), and your dev address as a browser origin and email-links page")
     .option('--url <url>', 'Your app\'s address while developing', 'http://localhost:5173')
     .option('--auth-path <path>', 'Where your app shows Bridge\'s sign-in pages; email links land there', '/auth')
     // Not --env-file: some Node.js versions read that flag anywhere on the command line as their own.
     .option('--dotenv <file>', 'The .env file to write the issuer into', '.env')
     .option('--var <name>', 'The variable the SDK reads the issuer from', 'PUBLIC_BRIDGE_ISSUER')
+    .option('--server-code <uses>', 'On SvelteKit 3, what the app runs on the server: none (browser only), endpoints, rendering, or endpoints,rendering (default: found from the project\'s files)')
     .action(
-      action(deps, async (ctx, opts: { url: string; authPath: string; dotenv: string; var: string }) => {
+      action(deps, async (ctx, opts: { url: string; authPath: string; dotenv: string; var: string; serverCode?: string }) => {
+        const serverGiven = opts.serverCode === undefined ? undefined : serverUsesGiven(opts.serverCode);
         const devUrl = secureUrl(opts.url);
         if (devUrl === null || devUrl.pathname !== '/' || devUrl.search !== '' || devUrl.hash !== '') {
           throw new CliError('invalid', `--url is your app's origin, https (http only on localhost), with no path: ${opts.url}`);
@@ -225,19 +238,36 @@ export function registerAppCommands(program: Command, deps: Deps): void {
         ctx.io.info(`${changed ? 'Wrote' : 'Kept'} ${opts.var}=${issuer} in ${file}.`);
         // SvelteKit 3 reads a variable only once src/env.ts declares it; without it the server's app key reads as empty
         // and every token check is refused. The project is the folder the .env file is in.
-        const declared = await declareSvelteKitEnv(dirname(file), opts.var);
-        if (declared !== null) {
-          if (declared.status === 'manual') {
-            ctx.io.info(`SvelteKit 3 reads only declared variables, and ${declared.file} has no defineEnvVars({ ... }) to add them to. Declare these yourself:\n${newEnvFile(declarationsFor(opts.var))}`);
-          } else if (declared.status === 'kept') {
-            ctx.io.info(`Kept the declarations of ${opts.var} and ${APP_KEY_VAR} in ${declared.file}.`);
-          } else {
-            ctx.io.info(`${declared.status === 'created' ? 'Wrote' : 'Added'} ${declared.added.join(' and ')} to ${declared.file}: SvelteKit 3 reads only declared variables.`);
+        // Only the settings bridge-svelte's about.json lists for this setup are declared: a browser-only app gets no server secret.
+        const projectDir = dirname(file);
+        const kit = await svelteKitMajor(projectDir);
+        let declared: Awaited<ReturnType<typeof declareSvelteKitEnv>> = null;
+        let serverUses: string[] = [];
+        if (kit !== null && kit >= 3) {
+          serverUses = serverGiven ?? (await serverUsesOf(projectDir));
+          const pick = await lineFor(ctx, 'svelte', { project: projectDir }).catch(() => null);
+          const listed: readonly EnvSetting[] = pick?.about?.settings ?? SVELTE_SETTINGS;
+          const issuerName = listed.find((each) => each.where === 'browser' && each.value === 'issuer')?.name ?? 'PUBLIC_BRIDGE_ISSUER';
+          const declarations = declarationsFor(opts.var, listed, serverUses, issuerName);
+          const names = declarations.map(([name]) => name);
+          declared = await declareSvelteKitEnv(projectDir, declarations);
+          if (declared !== null) {
+            if (declared.status === 'manual') {
+              ctx.io.info(`SvelteKit 3 reads only declared variables, and ${declared.file} has no defineEnvVars({ ... }) to add them to. Declare these yourself:\n${newEnvFile(declarations)}`);
+            } else if (declared.status === 'kept') {
+              ctx.io.info(`Kept the declarations of ${names.join(' and ')} in ${declared.file}.`);
+            } else {
+              ctx.io.info(`${declared.status === 'created' ? 'Wrote' : 'Added'} ${declared.added.join(' and ')} to ${declared.file}: SvelteKit 3 reads only declared variables.`);
+            }
+            const skipped = listed.filter((each) => each.file === undefined && each.where === 'server' && !names.includes(each.name)).map((each) => each.name);
+            if (serverUses.length === 0 && skipped.length > 0) {
+              ctx.io.info(`${serverGiven === undefined ? 'No server code was found (no +server, +page.server, +layout.server or hooks.server file)' : 'The app runs no server code'}, so ${skipped.join(' and ')} ${skipped.length === 1 ? 'was' : 'were'} not declared: a browser-only app needs no server secret. If it gets server endpoints or rendering, run this again with --server-code endpoints or --server-code rendering.`);
+            }
+            if (names.includes(APP_KEY_VAR)) ctx.io.info(`Your server checks tokens with the app key: make one with \`bridge key create --name <name>\` and keep it in the server's secrets as ${APP_KEY_VAR}.`);
           }
-          ctx.io.info(`Your server checks tokens with the app key: make one with \`bridge key create --name <name>\` and keep it in the server's secrets as ${APP_KEY_VAR}.`);
         }
         for (const each of added) ctx.io.info(`Added ${each.url} as a ${each.use} address of ${found.name}.`);
-        ctx.io.result({ app: { id: found.id, name: found.name }, issuer, envFile: file, variable: opts.var, added, ...(declared === null ? {} : { envDeclarations: declared }) });
+        ctx.io.result({ app: { id: found.id, name: found.name }, issuer, envFile: file, variable: opts.var, added, ...(declared === null ? {} : { envDeclarations: declared, serverUses }) });
       }),
     );
 

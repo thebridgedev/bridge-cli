@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { withEnvValue } from '../setup/env-file';
-import { svelteKitMajor, withDeclarations } from '../setup/sveltekit-env';
+import { serverUsesOf, svelteKitMajor, withDeclarations } from '../setup/sveltekit-env';
 import { BASE, createFakeBridge, type FakeBridge } from './helpers/fake-bridge';
 import { createCli } from './helpers/run';
 
@@ -99,6 +99,9 @@ describe('app setup on SvelteKit 3: src/env.ts declares the issuer and the app k
   it('writes src/env.ts when there is none, and says where the key goes', async () => {
     kit('^3.0.0');
     writeFileSync(join(project, 'tsconfig.json'), '{}');
+    // A server endpoint: the app key is for it.
+    mkdirSync(join(project, 'src', 'routes', 'api'), { recursive: true });
+    writeFileSync(join(project, 'src', 'routes', 'api', '+server.ts'), 'export const GET = () => new Response();\n');
     const done = await setup();
     expect(done.errors).toEqual([]);
     const file = join(project, 'src', 'env.ts');
@@ -131,14 +134,69 @@ describe('app setup on SvelteKit 3: src/env.ts declares the issuer and the app k
 
   it('writes src/env.js in a JavaScript project, and leaves a file it cannot read alone', async () => {
     kit('3.1.0');
-    expect((await setup()).data.envDeclarations.file).toBe(join(project, 'src', 'env.js'));
+    expect((await setup('--server-code', 'endpoints')).data.envDeclarations.file).toBe(join(project, 'src', 'env.js'));
     rmSync(join(project, 'src', 'env.js'));
     const odd = "import { defineEnvVars } from '@sveltejs/kit/env';\nimport { vars } from './vars';\nexport const variables = defineEnvVars(vars);\n";
     writeFileSync(join(project, 'src', 'env.js'), odd);
-    const done = await setup();
+    const done = await setup('--server-code', 'endpoints');
     expect(done.data.envDeclarations.status).toBe('manual');
     expect(readFileSync(join(project, 'src', 'env.js'), 'utf8')).toBe(odd);
     expect(done.infos.some((line) => line.includes('BRIDGE_APP_KEY: { schema: (value) => value }'))).toBe(true);
+  });
+
+  /** The guides and npm in front of the fake Bridge: bridge-svelte's about.json, as on the guides branch. */
+  const SVELTE_ABOUT = {
+    package: '@nebulr-group/bridge-svelte',
+    line: 1,
+    tag: 'alpha',
+    settings: [
+      { name: 'PUBLIC_BRIDGE_ISSUER', where: 'browser', secret: false, value: 'issuer' },
+      { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', when: ['server-endpoints', 'server-rendering'] },
+      { name: 'BRIDGE_SESSION_SECRET', where: 'server', secret: true, value: 'generate', when: 'server-rendering' },
+    ],
+    addresses: {},
+    topics: ['integration'],
+  };
+  const guides = async (url: string, init?: RequestInit): Promise<Response> => {
+    if (url.startsWith('https://registry.npmjs.org/')) return new Response(JSON.stringify({ alpha: '1.0.0-alpha.17' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (url.endsWith('/guides/v1/bridge-svelte/about.json')) return new Response(JSON.stringify(SVELTE_ABOUT), { status: 200, headers: { 'content-type': 'text/plain' } });
+    if (url.startsWith('https://raw.githubusercontent.com/')) return new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+    return fake.fetch(url, init);
+  };
+  const withGuides = (...more: string[]) => cli.run(['app', 'setup', '--dotenv', join(project, '.env'), ...more], { fetch: guides });
+
+  it("declares only the settings bridge-svelte's about.json lists for the setup: a browser-only app gets no server secret (TBP-1348)", async () => {
+    kit('^3.0.0');
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    mkdirSync(join(project, 'src', 'routes'), { recursive: true });
+    writeFileSync(join(project, 'src', 'routes', '+page.svelte'), '<h1>Hi</h1>\n');
+    const file = join(project, 'src', 'env.ts');
+    const browser = await withGuides();
+    expect(browser.errors).toEqual([]);
+    expect(browser.data.envDeclarations).toEqual({ file, status: 'created', added: ['PUBLIC_BRIDGE_ISSUER'] });
+    expect(browser.data.serverUses).toEqual([]);
+    expect(readFileSync(file, 'utf8')).not.toContain('BRIDGE_APP_KEY');
+    expect(browser.infos.some((line) => line.includes('bridge key create'))).toBe(false);
+    expect(browser.infos.some((line) => line.includes('BRIDGE_APP_KEY and BRIDGE_SESSION_SECRET were not declared'))).toBe(true);
+    // Server rendering, found from its files: the key and the session secret, as about.json's `when` says.
+    writeFileSync(join(project, 'src', 'hooks.server.ts'), 'export const handle = ({ event, resolve }) => resolve(event);\n');
+    const rendering = await withGuides();
+    expect(rendering.data.envDeclarations).toEqual({ file, status: 'updated', added: ['BRIDGE_APP_KEY', 'BRIDGE_SESSION_SECRET'] });
+    expect(rendering.data.serverUses).toEqual(['server-rendering']);
+    expect(rendering.infos.some((line) => line.includes('bridge key create'))).toBe(true);
+  });
+
+  it('--server-code says what runs on the server instead of the files; endpoints get the key but no session secret', async () => {
+    kit('^3.0.0');
+    writeFileSync(join(project, 'tsconfig.json'), '{}');
+    const endpoints = await withGuides('--server-code', 'endpoints');
+    expect(endpoints.data.envDeclarations.added).toEqual(['PUBLIC_BRIDGE_ISSUER', 'BRIDGE_APP_KEY']);
+    rmSync(join(project, 'src', 'env.ts'));
+    mkdirSync(join(project, 'src', 'routes'), { recursive: true });
+    writeFileSync(join(project, 'src', 'routes', '+page.server.ts'), 'export const load = () => ({});\n');
+    const none = await withGuides('--server-code', 'none');
+    expect(none.data.envDeclarations.added).toEqual(['PUBLIC_BRIDGE_ISSUER']);
+    expect((await withGuides('--server-code', 'edge')).error).toMatchObject({ code: 'invalid' });
   });
 
   it('does nothing on SvelteKit 2 or outside SvelteKit', async () => {
@@ -159,6 +217,17 @@ describe('svelteKitMajor and withDeclarations', () => {
     expect(await svelteKitMajor(project)).toBe(3);
     writeFileSync(join(project, 'package.json'), JSON.stringify({ devDependencies: { '@sveltejs/kit': '>=2.5.0' } }));
     expect(await svelteKitMajor(project)).toBe(2);
+  });
+
+  it('finds what a SvelteKit project runs on the server from its files', async () => {
+    expect(await serverUsesOf(project)).toEqual([]);
+    mkdirSync(join(project, 'src', 'routes', 'api'), { recursive: true });
+    writeFileSync(join(project, 'src', 'routes', '+page.svelte'), '');
+    expect(await serverUsesOf(project)).toEqual([]);
+    writeFileSync(join(project, 'src', 'routes', 'api', '+server.js'), '');
+    expect(await serverUsesOf(project)).toEqual(['server-endpoints']);
+    writeFileSync(join(project, 'src', 'routes', '+layout.server.ts'), '');
+    expect(await serverUsesOf(project)).toEqual(['server-endpoints', 'server-rendering']);
   });
 
   it('indents like the file and never adds a name twice', () => {

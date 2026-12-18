@@ -181,6 +181,16 @@ describe('bridge key save', () => {
     expect(() => statSync(join(project, '.env'))).toThrow();
   });
 
+  it('an unknown option is refused with the options there are in the error itself, before the code is spent (TBP-1348)', async () => {
+    const given = await code();
+    const guessed = await save(given, '--dotenv', '.env');
+    expect(guessed.exitCode).not.toBe(0);
+    const line = guessed.infos.find((each) => each.includes("unknown option '--dotenv'")) ?? '';
+    expect(line).toContain('save takes: --code <code>, --file <path>, --replace, --dir <path>.');
+    expect(redeems()).toEqual([]);
+    expect(madeKeys()).toEqual([]);
+  });
+
   it('prints nothing more with --verbose or a debug environment: --verbose is refused before the code is spent', async () => {
     writeFileSync(join(project, '.gitignore'), '.env\n');
     const given = await code();

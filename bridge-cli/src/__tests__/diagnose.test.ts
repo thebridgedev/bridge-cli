@@ -85,7 +85,22 @@ const ABOUT: Record<string, unknown> = {
     topics: ['integration'],
   },
 };
-const TAGS: Record<string, string> = { svelte: '1.0.0-alpha.17', nextjs: '1.0.0-alpha.4', express: '1.0.0-alpha.2', angular: '1.0.0-alpha.3' };
+// A backend-only package: no app addresses (TBP-1348).
+ABOUT['bridge-nestjs'] = {
+  package: '@nebulr-group/bridge-nestjs',
+  line: 1,
+  tag: 'alpha',
+  settings: [
+    { name: 'BRIDGE_ISSUER', where: 'server', secret: false, value: 'issuer' },
+    { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', optional: true },
+    { name: 'BRIDGE_WEBHOOK_SECRETS', where: 'server', secret: true, value: 'developer', optional: true },
+  ],
+  addresses: {},
+  topics: ['integration', 'auth'],
+};
+// A package that returns sign-ins to the app only when it renders on the server.
+ABOUT['bridge-react'] = { package: '@nebulr-group/bridge-react', line: 1, tag: 'alpha', settings: [{ name: 'VITE_BRIDGE_ISSUER', where: 'browser', secret: false, value: 'issuer' }], addresses: { origin: '{appUrl}', signInReturn: { value: '{appUrl}/auth/session/callback', when: ['server-rendering'] } }, topics: ['integration'] };
+const TAGS: Record<string, string> = { nestjs: '1.0.0-alpha.11', react: '1.0.0-alpha.5', svelte: '1.0.0-alpha.17', nextjs: '1.0.0-alpha.4', express: '1.0.0-alpha.2', angular: '1.0.0-alpha.3' };
 const guidesRead: string[] = [];
 const withGuides = (offline = false) => async (url: string, init?: RequestInit): Promise<Response> => {
   if (url.startsWith('https://registry.npmjs.org/') || url.startsWith('https://raw.githubusercontent.com/')) {
@@ -173,6 +188,25 @@ describe('doctor', () => {
     const addresses = await cli.run(['doctor', '--dir', dir, '--framework', 'angular', '--url', 'http://localhost:4200'], { fetch: withGuides() });
     expect(addresses.data).toMatchObject({ ok: true, differences: [] });
     expect(JSON.stringify(addresses.data.notes)).toContain("http://localhost:4200/auth/session/callback as the app's signInReturn address only needed when: server rendering");
+  });
+
+  it('asks for a sign-in return only when the package lists one: a backend-only NestJS app made from its guide is clean (TBP-1348)', async () => {
+    trust();
+    env([`BRIDGE_ISSUER=${issuerOf()}`]);
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { '@nebulr-group/bridge-nestjs': '1.0.0-alpha.11' } }));
+    const nest = await cli.run(['doctor', '--dir', dir], { fetch: withGuides() });
+    expect(nest.errors).toEqual([]);
+    expect(nest.data).toMatchObject({ framework: 'nestjs', ok: true, differences: [] });
+    expect(JSON.stringify(nest.data)).not.toMatch(/sign-in return|CALLBACK/);
+    expect(nest.exitCode).toBe(0);
+    // With --url too: it lists no addresses, so none is asked for.
+    expect((await cli.run(['doctor', '--dir', dir, '--url', 'http://localhost:3000'], { fetch: withGuides() })).data).toMatchObject({ ok: true, differences: [] });
+    // A sign-in return listed only `when` something applies: its absence is a note naming the condition, never an error.
+    writeFileSync(join(dir, 'package.json'), '{}');
+    env([`VITE_BRIDGE_ISSUER=${issuerOf()}`]);
+    const react = await cli.run(['doctor', '--dir', dir, '--framework', 'react'], { fetch: withGuides() });
+    expect(react.data).toMatchObject({ ok: true, differences: [] });
+    expect(JSON.stringify(react.data.notes)).toContain('The app has no sign-in return address; for @nebulr-group/bridge-react it is only needed when: server rendering');
   });
 
   it('without the guides, the app checks still run and the answer says what was not checked', async () => {

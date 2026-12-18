@@ -25,6 +25,18 @@ function days(value: string): number {
   return n;
 }
 
+/**
+ * An unknown option is refused naming the options there are, in the error line itself: commander's help after it goes to
+ * another stream, and an assistant that reads only the error guessed again (`--dotenv` for `--file`).
+ */
+export function namesOptionsWhenUnknown(command: Command): Command {
+  (command as unknown as { unknownOption: (flag: string) => void }).unknownOption = (flag: string): void => {
+    const listed = command.options.filter((each) => !each.hidden).map((each) => each.flags);
+    command.error(`error: unknown option '${flag}'. ${command.name()} takes: ${listed.join(', ')}.`, { code: 'commander.unknownOption' });
+  };
+  return command;
+}
+
 export function registerKeyCommands(program: Command, deps: Deps): void {
   const key = program.command('key').description('App keys: what the app\'s own server calls Bridge with. Counting usage and plan limits needs --privilege billing.usage:write; see `bridge guide billing`');
 
@@ -79,7 +91,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  key
+  const save = key
     .command('save')
     .description('Swap a one-time code (from `bridge key code` or the MCP tool create_integration_key_code) for an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise. The file is written readable only by you (0600), added to .gitignore if git would not ignore it, and refused if git tracks it. Prints only "saved": never the key')
     .requiredOption('--code <code>', 'The one-time code')
@@ -120,6 +132,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
         ctx.io.text('saved');
       }),
     );
+  namesOptionsWhenUnknown(save);
 
   key
     .command('revoke <id>')
