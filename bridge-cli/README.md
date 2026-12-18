@@ -66,12 +66,12 @@ bridge auth logout              # ends the session at Bridge and removes it from
 In your project's folder, after `bridge app use <id>` (or `bridge app create`):
 
 ```bash
-bridge app setup
+bridge app setup --url http://localhost:5173
 ```
 
-This writes the app's issuer into `.env` as `PUBLIC_BRIDGE_ISSUER` (what `@nebulr-group/bridge-svelte` reads), on the Bridge you signed in to, and adds your development address, `http://localhost:5173`, as a browser origin and `http://localhost:5173/auth` as the page email links land on. `--url`, `--auth-path`, `--dotenv` and `--var` change them. Running it again changes nothing.
+This writes the app's issuer into `.env` under the name your Bridge package reads (`PUBLIC_BRIDGE_ISSUER` for `@nebulr-group/bridge-svelte`, `BRIDGE_ISSUER` for NestJS and Express), on the Bridge you signed in to, and registers exactly the app addresses the package's guide (its about.json) lists, filled in from `--url`: for bridge-svelte the browser origin, `/auth/callback` as the default sign-in return and `/auth` as the page email links land on; for a backend-only package such as NestJS or Express, none. An address the guide lists only for server rendering is registered only with `--server-code rendering`. Addresses are never guessed: without `--url`, or when no Bridge package is found in the project (`--framework` names one), none are registered, and `bridge doctor --url <address>` names them later. `--auth-path`, `--dotenv` and `--var` change the email-links page, the file and the variable. Running it again changes nothing.
 
-On **SvelteKit 3**, which reads an environment variable only once the app declares it, setup also declares the issuer and your server's app key in `src/env.ts` (it makes the file, or adds the two names to its `defineEnvVars({ ... })`):
+On **SvelteKit 3**, which reads an environment variable only once the app declares it, setup also declares in `src/env.ts` the settings bridge-svelte reads for your setup (it makes the file, or adds the names to its `defineEnvVars({ ... })`): the issuer always, and server secrets such as the app key only when the app has server code (`+server`, `+page.server`, `+layout.server` or `hooks.server` files, or `--server-code endpoints|rendering`). With server code:
 
 ```ts
 PUBLIC_BRIDGE_ISSUER: { public: true },
@@ -84,10 +84,8 @@ Without that declaration the key reads as empty even when it is set, and `@nebul
 
 ```bash
 # 1. Create the app. Commands act on it from now on (`bridge app use <id>` switches).
-bridge app create --name "My App" \
-  --sign-in-return http://localhost:5173/auth/callback \
-  --email-links http://localhost:5173/auth/link \
-  --browser-origin http://localhost:5173
+#    In the project's folder: the addresses come from its Bridge package's guide, filled in from --url (none for NestJS or Express).
+bridge app create --name "My App" --url http://localhost:5173
 
 # 2. Add your production addresses next to the development ones.
 bridge app address add https://myapp.com/auth/callback --use sign-in-return
@@ -118,7 +116,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | Command | What it does |
 |---|---|
 | `auth login` · `logout` · `whoami` · `workspace` | Sign in and out (`--device` with a short code on a machine without a browser), see who you are, switch workspace |
-| `app setup` | Hook up your project: the app's issuer into `.env`, on SvelteKit 3 the issuer and `BRIDGE_APP_KEY` declared in `src/env.ts` (SvelteKit 3 reads only declared variables), your dev address as a browser origin and email-links page |
+| `app setup` | Hook up your project: the app's issuer into `.env` under the name its package reads, on SvelteKit 3 the settings for your setup declared in `src/env.ts` (`BRIDGE_APP_KEY` only with server code), and with `--url` exactly the app addresses the package's guide lists (none for NestJS or Express) |
 | `app list` · `create` · `use` · `get` · `update` · `delete` | Your apps; `update` sets the name, logo, website, privacy policy and terms |
 | `app address list` · `add` · `remove` | Sign-in returns, email links, browser origins, sign-out and checkout returns |
 | `app default-return <url>` | The sign-in return used when a sign-in names none |

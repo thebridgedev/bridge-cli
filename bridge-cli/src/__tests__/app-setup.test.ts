@@ -30,11 +30,39 @@ afterEach(() => {
   rmSync(project, { recursive: true, force: true });
 });
 
+/** The guides and npm in front of the fake Bridge: bridge-svelte's about.json, as on the guides branch. */
+const SVELTE_ABOUT = {
+  package: '@nebulr-group/bridge-svelte',
+  line: 1,
+  tag: 'alpha',
+  settings: [
+    { name: 'PUBLIC_BRIDGE_ISSUER', where: 'browser', secret: false, value: 'issuer' },
+    { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', when: ['server-endpoints', 'server-rendering'] },
+    { name: 'BRIDGE_SESSION_SECRET', where: 'server', secret: true, value: 'generate', when: 'server-rendering' },
+  ],
+  addresses: { origin: '{appUrl}', signInReturn: { value: '{appUrl}/auth/session/callback', when: 'server-rendering' }, defaultReturn: '{appUrl}/auth/callback', emailLinks: '{appUrl}/auth' },
+  topics: ['integration'],
+};
+/** Backend-only packages: no app addresses; the issuer as BRIDGE_ISSUER. */
+const SERVER_ABOUT = (name: string) => ({ package: `@nebulr-group/bridge-${name}`, line: 1, tag: 'alpha', settings: [{ name: 'BRIDGE_ISSUER', where: 'server', secret: false, value: 'issuer' }, { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', optional: true }], addresses: {}, topics: ['integration'] });
+const ABOUTS: Record<string, unknown> = { 'bridge-svelte': SVELTE_ABOUT, 'bridge-nestjs': SERVER_ABOUT('nestjs'), 'bridge-express': SERVER_ABOUT('express') };
+const guides = async (url: string, init?: RequestInit): Promise<Response> => {
+  if (url.startsWith('https://registry.npmjs.org/')) return new Response(JSON.stringify({ alpha: '1.0.0-alpha.17' }), { status: 200, headers: { 'content-type': 'application/json' } });
+  const folder = /guides\/v1\/([a-z-]+)\/about\.json$/.exec(url)?.[1];
+  if (folder !== undefined && ABOUTS[folder] !== undefined) return new Response(JSON.stringify(ABOUTS[folder]), { status: 200, headers: { 'content-type': 'text/plain' } });
+  if (url.startsWith('https://raw.githubusercontent.com/')) return new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+  return fake.fetch(url, init);
+};
+
 describe('app setup', () => {
-  it('writes the app\'s issuer into .env and adds the dev address as a browser origin and email-links page', async () => {
+  const uses = (dependency: string) => writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { [dependency]: '1.0.0-alpha.11' } }));
+  const sent = () => (fake.apps.get(appId) as { addresses: unknown[]; defaultReturn?: string | null });
+
+  it("writes the app's issuer into .env and registers exactly the addresses the package's guide lists, from --url (TBP-1348)", async () => {
+    uses('@nebulr-group/bridge-svelte');
     const envFile = join(project, '.env');
     writeFileSync(envFile, 'OTHER=kept\nPUBLIC_BRIDGE_ISSUER=https://old.example/identity-access/apps/x\n# a comment\n');
-    const done = await cli.run(['app', 'setup', '--dotenv', envFile]);
+    const done = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'http://localhost:5173'], { fetch: guides });
     expect(done.errors).toEqual([]);
     expect(readFileSync(envFile, 'utf8')).toBe(`OTHER=kept\nPUBLIC_BRIDGE_ISSUER=${issuerOf(appId)}\n# a comment\n`);
     expect(done.data).toEqual({
@@ -42,30 +70,65 @@ describe('app setup', () => {
       issuer: issuerOf(appId),
       envFile,
       variable: 'PUBLIC_BRIDGE_ISSUER',
+      framework: 'svelte',
       added: [
         { url: 'http://localhost:5173', use: 'browser-origin' },
+        { url: 'http://localhost:5173/auth/callback', use: 'sign-in-return' },
         { url: 'http://localhost:5173/auth', use: 'email-links' },
       ],
+      defaultReturn: 'http://localhost:5173/auth/callback',
     });
-    expect((fake.apps.get(appId) as { addresses: unknown[] }).addresses).toEqual([
+    expect(sent().addresses).toEqual([
       { url: 'http://localhost:5173', uses: ['browser-origin'] },
+      { url: 'http://localhost:5173/auth/callback', uses: ['sign-in-return'] },
       { url: 'http://localhost:5173/auth', uses: ['email-links'] },
     ]);
+    expect(sent().defaultReturn).toBe('http://localhost:5173/auth/callback');
+    // The sign-in return it uses only when it renders on the server is a note, not registered.
+    expect(done.infos.join('\n')).toContain('uses http://localhost:5173/auth/session/callback as its signInReturn address only needed when: server rendering; it was not registered.');
     // A second run changes nothing.
-    const again = await cli.run(['app', 'setup', '--dotenv', envFile]);
+    const again = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'http://localhost:5173'], { fetch: guides });
     expect(again.data.added).toEqual([]);
     expect(again.infos.find((line) => !line.startsWith('bridge: '))).toMatch(/^Kept PUBLIC_BRIDGE_ISSUER=/);
+    // With server rendering, its conditional sign-in return too.
+    const rendering = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'http://localhost:5173', '--server-code', 'rendering'], { fetch: guides });
+    expect(rendering.data.added).toEqual([{ url: 'http://localhost:5173/auth/session/callback', use: 'sign-in-return' }]);
   });
 
-  it('makes the .env file when there is none, with another address, page and variable', async () => {
+  it('a backend-only package (NestJS, Express) gets no addresses, and the issuer under the name it reads', async () => {
+    for (const name of ['nestjs', 'express']) {
+      uses(`@nebulr-group/bridge-${name}`);
+      const envFile = join(project, `.env.${name}`);
+      const done = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'http://localhost:3000'], { fetch: guides });
+      expect(done.errors).toEqual([]);
+      expect(done.data).toMatchObject({ framework: name, variable: 'BRIDGE_ISSUER', added: [] });
+      expect(readFileSync(envFile, 'utf8')).toBe(`BRIDGE_ISSUER=${issuerOf(appId)}\n`);
+      expect(done.infos.join('\n')).toContain(`@nebulr-group/bridge-${name} lists no app addresses (a backend-only package), so none were registered.`);
+    }
+    expect(sent().addresses).toEqual([]);
+    expect(sent().defaultReturn ?? null).toBeNull();
+    // --auth-path for a package with no email-links address would be unused: refused.
+    const auth = await cli.run(['app', 'setup', '--dotenv', join(project, '.env'), '--url', 'http://localhost:3000', '--auth-path', '/auth'], { fetch: guides });
+    expect(auth.error).toMatchObject({ code: 'invalid' });
+    expect(sent().addresses).toEqual([]);
+  });
+
+  it('without a known package, or without --url, registers no addresses and says how to add them later', async () => {
     const envFile = join(project, '.env.local');
-    const done = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'https://app.example.com', '--auth-path', '/login/', '--var', 'VITE_BRIDGE_ISSUER']);
+    const done = await cli.run(['app', 'setup', '--dotenv', envFile, '--url', 'https://app.example.com', '--var', 'VITE_BRIDGE_ISSUER'], { fetch: guides });
     expect(done.errors).toEqual([]);
     expect(readFileSync(envFile, 'utf8')).toBe(`VITE_BRIDGE_ISSUER=${issuerOf(appId)}\n`);
-    expect(done.data.added).toEqual([
-      { url: 'https://app.example.com', use: 'browser-origin' },
-      { url: 'https://app.example.com/login', use: 'email-links' },
-    ]);
+    expect(done.data).toMatchObject({ framework: null, added: [] });
+    expect(done.infos.join('\n')).toContain('no app addresses were registered: they come from the package\'s guide and are never guessed');
+    expect(done.infos.join('\n')).toContain("`bridge doctor --url <your app's address>`");
+    uses('@nebulr-group/bridge-svelte');
+    const noUrl = await cli.run(['app', 'setup', '--dotenv', join(project, '.env')], { fetch: guides });
+    expect(noUrl.data.added).toEqual([]);
+    expect(noUrl.infos.join('\n')).toContain('Run this again with --url');
+    // --auth-path moves the email-links page the guide names.
+    const moved = await cli.run(['app', 'setup', '--dotenv', join(project, '.env'), '--url', 'https://app.example.com', '--auth-path', '/login/'], { fetch: guides });
+    expect(moved.data.added).toContainEqual({ url: 'https://app.example.com/login', use: 'email-links' });
+    expect(sent().addresses).toEqual(expect.arrayContaining([{ url: 'https://app.example.com', uses: ['browser-origin'] }]));
   });
 
   it('refuses an app whose issuer is on another Bridge than the one signed in to, and writes nothing', async () => {
@@ -79,7 +142,7 @@ describe('app setup', () => {
 
   it('refuses a dev address that is not an origin, and an app with no issuer', async () => {
     for (const url of ['http://example.com', 'https://app.example.com/path', 'ftp://app.example.com']) {
-      expect((await cli.run(['app', 'setup', '--dotenv', join(project, '.env'), '--url', url])).error).toMatchObject({ code: 'invalid' });
+      expect((await cli.run(['app', 'setup', '--dotenv', join(project, '.env'), '--url', url], { fetch: guides })).error).toMatchObject({ code: 'invalid' });
     }
     (fake.apps.get(appId) as Record<string, unknown>)['trust'] = null;
     expect((await cli.run(['app', 'setup', '--dotenv', join(project, '.env')])).error).toMatchObject({ code: 'misconfigured' });
@@ -144,25 +207,6 @@ describe('app setup on SvelteKit 3: src/env.ts declares the issuer and the app k
     expect(done.infos.some((line) => line.includes('BRIDGE_APP_KEY: { schema: (value) => value }'))).toBe(true);
   });
 
-  /** The guides and npm in front of the fake Bridge: bridge-svelte's about.json, as on the guides branch. */
-  const SVELTE_ABOUT = {
-    package: '@nebulr-group/bridge-svelte',
-    line: 1,
-    tag: 'alpha',
-    settings: [
-      { name: 'PUBLIC_BRIDGE_ISSUER', where: 'browser', secret: false, value: 'issuer' },
-      { name: 'BRIDGE_APP_KEY', where: 'server', secret: true, value: 'key-save', when: ['server-endpoints', 'server-rendering'] },
-      { name: 'BRIDGE_SESSION_SECRET', where: 'server', secret: true, value: 'generate', when: 'server-rendering' },
-    ],
-    addresses: {},
-    topics: ['integration'],
-  };
-  const guides = async (url: string, init?: RequestInit): Promise<Response> => {
-    if (url.startsWith('https://registry.npmjs.org/')) return new Response(JSON.stringify({ alpha: '1.0.0-alpha.17' }), { status: 200, headers: { 'content-type': 'application/json' } });
-    if (url.endsWith('/guides/v1/bridge-svelte/about.json')) return new Response(JSON.stringify(SVELTE_ABOUT), { status: 200, headers: { 'content-type': 'text/plain' } });
-    if (url.startsWith('https://raw.githubusercontent.com/')) return new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
-    return fake.fetch(url, init);
-  };
   const withGuides = (...more: string[]) => cli.run(['app', 'setup', '--dotenv', join(project, '.env'), ...more], { fetch: guides });
 
   it("declares only the settings bridge-svelte's about.json lists for the setup: a browser-only app gets no server secret (TBP-1348)", async () => {

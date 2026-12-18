@@ -4,7 +4,7 @@ import { ADDRESS_USES, apps, checkUses, type AddressUse, type AppFields } from '
 import { CliError } from '../core/errors.js';
 import { normalizeIssuer, secureUrl } from '../core/urls.js';
 import { setEnvValue } from '../setup/env-file.js';
-import { APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile, serverUsesOf, svelteKitMajor, SERVER_USES, SVELTE_SETTINGS, type EnvSetting } from '../setup/sveltekit-env.js';
+import { applies, APP_KEY_VAR, declarationsFor, declareSvelteKitEnv, newEnvFile, serverUsesOf, svelteKitMajor, SERVER_USES, SVELTE_SETTINGS, type EnvSetting } from '../setup/sveltekit-env.js';
 import { lineFor } from './guide.command.js';
 import { detectFramework, fillAddresses, GUIDE_FRAMEWORKS, isGuideFramework, whenText, type About, type GuideFramework } from '../core/guide-lines.js';
 import { action, collect, type Deps } from './context.js';
@@ -115,6 +115,34 @@ export function addressPlan(
   }
   const addresses = [...byUrl].map(([url, uses]) => ({ url, uses: checkUses([...uses]) as AddressUse[] }));
   return { addresses, ...(defaultReturn === undefined ? {} : { defaultReturn }), notes };
+}
+
+/**
+ * The addresses `app setup` registers: those the package's about.json lists, filled from the app's own address; one
+ * listed only `when` something applies only when it applies to the setup (else a note). `--auth-path` moves the
+ * email-links page the guide names. Without an about.json or the app's address: none.
+ */
+export function setupAddresses(about: About | null, pkg: string | null, appUrl: string | null, serverUses: readonly string[], authPath: string | undefined): { addresses: { url: string; uses: AddressUse[] }[]; defaultReturn?: string; notes: string[] } {
+  const notes: string[] = [];
+  if (about === null || appUrl === null) return { addresses: [], notes };
+  const name = pkg ?? about.package;
+  if (authPath !== undefined && about.addresses['emailLinks'] === undefined) {
+    throw new CliError('invalid', `${name} lists no email-links address, so --auth-path would be unused configuration. Addresses come from the package's guide (its about.json) and are never guessed.`, { hint: 'Leave --auth-path out.' });
+  }
+  const byUrl = new Map<string, Set<AddressUse>>();
+  let defaultReturn: string | undefined;
+  for (const [use, { url, when }] of Object.entries(fillAddresses(about.addresses, appUrl))) {
+    const kind = ABOUT_USES[use];
+    if (kind === undefined) continue;
+    const at = use === 'emailLinks' && authPath !== undefined ? `${appUrl}${authPath.replace(/\/+$/, '')}` : url;
+    if (when !== undefined && !applies(when, serverUses)) {
+      notes.push(`${name} uses ${at} as its ${use} address only ${whenText(when)}; it was not registered. If the project does that, run this again with --server-code, or \`bridge app address add ${at} --use ${kind}\`.`);
+      continue;
+    }
+    byUrl.set(at, (byUrl.get(at) ?? new Set<AddressUse>()).add(kind));
+    if (use === 'defaultReturn') defaultReturn = at;
+  }
+  return { addresses: [...byUrl].map(([url, uses]) => ({ url, uses: [...uses] })), ...(defaultReturn === undefined ? {} : { defaultReturn }), notes };
 }
 
 /** `--server-code`: none, or endpoints and rendering (comma-separated), as about.json's `when` words. */
@@ -272,24 +300,37 @@ export function registerAppCommands(program: Command, deps: Deps): void {
 
   app
     .command('setup')
-    .description("Hook up your project to the app: its issuer into your .env file, on SvelteKit 3 the settings bridge-svelte reads for your setup declared in src/env.ts (a server secret such as BRIDGE_APP_KEY only with server code), and your dev address as a browser origin and email-links page")
-    .option('--url <url>', 'Your app\'s address while developing', 'http://localhost:5173')
-    .option('--auth-path <path>', 'Where your app shows Bridge\'s sign-in pages; email links land there', '/auth')
+    .description("Hook up your project to the app: its issuer into your .env file under the name its Bridge package reads, on SvelteKit 3 the settings bridge-svelte reads for your setup declared in src/env.ts (a server secret such as BRIDGE_APP_KEY only with server code), and, with --url, exactly the app addresses the package's guide (about.json) lists: none for a backend-only package such as NestJS or Express. Addresses are never guessed")
+    .option('--url <url>', "Your app's address while developing, e.g. http://localhost:5173: fills in the addresses its package's guide names (without it, none are registered)")
+    .option('--auth-path <path>', "Where your app shows Bridge's sign-in pages, when it is not the path the guide names; email links land there. Only for a package whose guide lists an email-links address")
     // Not --env-file: some Node.js versions read that flag anywhere on the command line as their own.
     .option('--dotenv <file>', 'The .env file to write the issuer into', '.env')
-    .option('--var <name>', 'The variable the SDK reads the issuer from', 'PUBLIC_BRIDGE_ISSUER')
-    .option('--server-code <uses>', 'On SvelteKit 3, what the app runs on the server: none (browser only), endpoints, rendering, or endpoints,rendering (default: found from the project\'s files)')
+    .option('--var <name>', "The variable the SDK reads the issuer from (default: the one the package's guide names, else PUBLIC_BRIDGE_ISSUER)")
+    .option('--framework <name>', `The project's framework, when its package.json does not say: ${GUIDE_FRAMEWORKS.join(', ')}`)
+    .option('--server-code <uses>', 'What the app runs on the server: none (browser only), endpoints, rendering, or endpoints,rendering (default: on SvelteKit found from the project\'s files, else none). Decides the settings and addresses the guide lists only for those')
     .action(
-      action(deps, async (ctx, opts: { url: string; authPath: string; dotenv: string; var: string; serverCode?: string }) => {
+      action(deps, async (ctx, opts: { url?: string; authPath?: string; dotenv: string; var?: string; framework?: string; serverCode?: string }) => {
         const serverGiven = opts.serverCode === undefined ? undefined : serverUsesGiven(opts.serverCode);
-        const devUrl = secureUrl(opts.url);
-        if (devUrl === null || devUrl.pathname !== '/' || devUrl.search !== '' || devUrl.hash !== '') {
+        const devUrl = opts.url === undefined ? null : secureUrl(opts.url);
+        if (opts.url !== undefined && (devUrl === null || devUrl.pathname !== '/' || devUrl.search !== '' || devUrl.hash !== '')) {
           throw new CliError('invalid', `--url is your app's origin, https (http only on localhost), with no path: ${opts.url}`);
         }
-        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(opts.var)) throw new CliError('invalid', `--var is a variable name, such as PUBLIC_BRIDGE_ISSUER: ${opts.var}`);
-        if (!opts.authPath.startsWith('/') || opts.authPath.includes('?') || opts.authPath.includes('#')) {
+        if (opts.var !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(opts.var)) throw new CliError('invalid', `--var is a variable name, such as PUBLIC_BRIDGE_ISSUER: ${opts.var}`);
+        if (opts.authPath !== undefined && (!opts.authPath.startsWith('/') || opts.authPath.includes('?') || opts.authPath.includes('#'))) {
           throw new CliError('invalid', `--auth-path is a path on your app, such as /auth: ${opts.authPath}`);
         }
+        if (opts.framework !== undefined && !isGuideFramework(opts.framework)) throw new CliError('invalid', `${opts.framework} is not a framework: ${GUIDE_FRAMEWORKS.join(', ')}.`);
+        const file = resolve(opts.dotenv);
+        // The project is the folder the .env file is in: its package says which addresses and settings it uses.
+        const projectDir = dirname(file);
+        const framework = (opts.framework as GuideFramework | undefined) ?? (await detectFramework(projectDir));
+        const pick = framework === undefined ? null : await lineFor(ctx, framework, { project: projectDir }).catch(() => null);
+        const about = pick?.about ?? null;
+        const serverUses: string[] = serverGiven ?? (framework === 'svelte' || (framework === undefined && (await svelteKitMajor(projectDir)) !== null) ? await serverUsesOf(projectDir) : []);
+        // The issuer's variable: the one the package reads for this setup (in an env file), unless --var names another.
+        const issuerSettings = about?.settings.filter((each) => each.value === 'issuer') ?? [];
+        const inEnv = issuerSettings.find((each) => each.file === undefined && applies(each.when, serverUses));
+        const variable = opts.var ?? inEnv?.name ?? (about === null ? 'PUBLIC_BRIDGE_ISSUER' : undefined);
         const { c, appId } = await ctx.forApp();
         const found = await apps.get(c, appId);
         const given = found.trust?.issuer;
@@ -301,32 +342,55 @@ export function registerAppCommands(program: Command, deps: Deps): void {
         if (new URL(issuer).origin !== signedInTo) {
           throw new CliError('misconfigured', `${found.name}'s issuer is on ${new URL(issuer).origin}, not on ${signedInTo}, which you signed in to.`);
         }
-        const origin = devUrl.origin;
-        const emailLinks = `${origin}${opts.authPath.replace(/\/+$/, '')}`;
-        const wanted: [string, AddressUse][] = [[origin, 'browser-origin'], [emailLinks, 'email-links']];
+        // The addresses: exactly the ones the package's about.json lists for this setup, never a guess.
+        const plan = setupAddresses(about, pick?.package ?? null, devUrl?.origin ?? null, serverUses, opts.authPath);
         const added: { url: string; use: AddressUse }[] = [];
         let latest = found;
-        for (const [url, use] of wanted) {
-          if ((latest.addresses ?? []).some((each) => each.url === url && each.uses.includes(use))) continue;
-          latest = await apps.addAddress(c, appId, url, [use]);
-          added.push({ url, use });
+        for (const { url, uses } of plan.addresses) {
+          for (const use of uses) {
+            if ((latest.addresses ?? []).some((each) => each.url === url && each.uses.includes(use))) continue;
+            latest = await apps.addAddress(c, appId, url, [use]);
+            added.push({ url, use });
+          }
         }
-        const file = resolve(opts.dotenv);
-        const changed = await setEnvValue(file, opts.var, issuer);
-        ctx.io.info(`${changed ? 'Wrote' : 'Kept'} ${opts.var}=${issuer} in ${file}.`);
+        const notes = [...plan.notes];
+        let defaultReturnSet: string | undefined;
+        if (plan.defaultReturn !== undefined) {
+          if (latest.defaultReturn === null || latest.defaultReturn === undefined) {
+            latest = await apps.update(c, appId, { defaultReturn: plan.defaultReturn });
+            defaultReturnSet = plan.defaultReturn;
+          } else if (latest.defaultReturn.replace(/\/+$/, '') !== plan.defaultReturn) {
+            notes.push(`The app's default sign-in return is ${latest.defaultReturn}; ${pick?.package ?? 'the package'}'s guide names ${plan.defaultReturn}. It was left as it is: \`bridge app default-return ${plan.defaultReturn}\` changes it.`);
+          }
+        }
+        const later = "`bridge doctor --url <your app's address>` names each address the package uses, with the command that registers it";
+        if (about === null) {
+          notes.push(framework === undefined
+            ? `No Bridge package was found in ${projectDir} (and no --framework given), so no app addresses were registered: they come from the package's guide and are never guessed. Once the package is installed, run this again with --url, or ${later}.`
+            : `The guide for ${pick?.package ?? framework} could not be read, so no app addresses were registered: they are never guessed. Later, ${later}.`);
+        } else if (Object.keys(about.addresses).length === 0) {
+          notes.push(`${about.package} lists no app addresses (a backend-only package), so none were registered.`);
+        } else if (devUrl === null) {
+          notes.push(`No app addresses were registered: ${about.package}'s guide names them from your app's own address. Run this again with --url <your app's address>.`);
+        }
+        let changed = false;
+        if (variable !== undefined) {
+          changed = await setEnvValue(file, variable, issuer);
+          ctx.io.info(`${changed ? 'Wrote' : 'Kept'} ${variable}=${issuer} in ${file}.`);
+        } else {
+          const where = issuerSettings.filter((each) => each.file !== undefined).map((each) => `${each.name} in ${each.file as string}`);
+          ctx.io.info(`${about?.package ?? 'The package'} reads the issuer from ${where.join(' or ') || 'its code'}, not an env file, for this setup: set it to ${issuer}. Nothing was written to ${file}.`);
+        }
         // SvelteKit 3 reads a variable only once src/env.ts declares it; without it the server's app key reads as empty
-        // and every token check is refused. The project is the folder the .env file is in.
-        // Only the settings bridge-svelte's about.json lists for this setup are declared: a browser-only app gets no server secret.
-        const projectDir = dirname(file);
-        const kit = await svelteKitMajor(projectDir);
+        // and every token check is refused. Only the settings bridge-svelte's about.json lists for this setup are
+        // declared: a browser-only app gets no server secret.
+        const kit = framework === undefined || framework === 'svelte' ? await svelteKitMajor(projectDir) : null;
         let declared: Awaited<ReturnType<typeof declareSvelteKitEnv>> = null;
-        let serverUses: string[] = [];
-        if (kit !== null && kit >= 3) {
-          serverUses = serverGiven ?? (await serverUsesOf(projectDir));
-          const pick = await lineFor(ctx, 'svelte', { project: projectDir }).catch(() => null);
-          const listed: readonly EnvSetting[] = pick?.about?.settings ?? SVELTE_SETTINGS;
+        if (kit !== null && kit >= 3 && variable !== undefined) {
+          const sveltePick = framework === 'svelte' ? pick : await lineFor(ctx, 'svelte', { project: projectDir }).catch(() => null);
+          const listed: readonly EnvSetting[] = sveltePick?.about?.settings ?? SVELTE_SETTINGS;
           const issuerName = listed.find((each) => each.where === 'browser' && each.value === 'issuer')?.name ?? 'PUBLIC_BRIDGE_ISSUER';
-          const declarations = declarationsFor(opts.var, listed, serverUses, issuerName);
+          const declarations = declarationsFor(variable, listed, serverUses, issuerName);
           const names = declarations.map(([name]) => name);
           declared = await declareSvelteKitEnv(projectDir, declarations);
           if (declared !== null) {
@@ -345,7 +409,18 @@ export function registerAppCommands(program: Command, deps: Deps): void {
           }
         }
         for (const each of added) ctx.io.info(`Added ${each.url} as a ${each.use} address of ${found.name}.`);
-        ctx.io.result({ app: { id: found.id, name: found.name }, issuer, envFile: file, variable: opts.var, added, ...(declared === null ? {} : { envDeclarations: declared, serverUses }) });
+        if (defaultReturnSet !== undefined) ctx.io.info(`Set ${defaultReturnSet} as ${found.name}'s default sign-in return.`);
+        for (const note of notes) ctx.io.info(note);
+        ctx.io.result({
+          app: { id: found.id, name: found.name },
+          issuer,
+          envFile: file,
+          variable: variable ?? null,
+          framework: framework ?? null,
+          added,
+          ...(defaultReturnSet === undefined ? {} : { defaultReturn: defaultReturnSet }),
+          ...(declared === null ? {} : { envDeclarations: declared, serverUses }),
+        });
       }),
     );
 
