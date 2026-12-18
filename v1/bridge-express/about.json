@@ -1,0 +1,12 @@
+{
+  "package": "@nebulr-group/bridge-express",
+  "line": 1,
+  "tag": "alpha",
+  "settings": [
+    { "name": "BRIDGE_ISSUER", "where": "server", "secret": false, "value": "issuer" },
+    { "name": "BRIDGE_APP_KEY", "where": "server", "secret": true, "value": "key-save" },
+    { "name": "BRIDGE_WEBHOOK_SECRETS", "where": "server", "secret": true, "value": "developer", "optional": true }
+  ],
+  "addresses": {},
+  "topics": ["integration", "auth", "feature-flags", "billing", "team"]
+}
