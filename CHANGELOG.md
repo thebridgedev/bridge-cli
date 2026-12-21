@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.24] - 2026-12-21
+
+### Changed
+
+- `bridge flag create --public` and `bridge flag update --public|--private` are no longer needed: Bridge now gives a signed-out visitor every flag that is on and whose rules don't depend on who is signed in. The options are still accepted, so scripts keep working, and are no longer listed in help (TBP-1357).
+
 ## [1.0.0-alpha.23] - 2026-12-18
 
 ### Fixed
