@@ -101,12 +101,12 @@ A page is a route rule `{ match: '/analytics', featureFlag: 'analytics', redirec
 The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds `billing.usage:write`, which holding and counting need. Never read or print it.
 
 ```ts
-// src/hooks.server.ts
+// src/hooks.server.ts (the server session, as in `bridge guide svelte`): the issuer and BRIDGE_APP_KEY come from .env
 import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ issuer: publicEnv.PUBLIC_BRIDGE_ISSUER, appKey: env.BRIDGE_APP_KEY });
+export const handle = bridgeHandle({ rules, session: { secret: [env.BRIDGE_SESSION_SECRET] } });
 ```
 
 ```ts
