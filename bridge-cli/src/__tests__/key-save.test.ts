@@ -285,6 +285,9 @@ describe('bridge key create writes the key to the project (TBP-1363)', () => {
     const routes = join(project, 'src', 'routes');
     mkdirSync(join(routes, 'api', 'items'), { recursive: true });
     writeFileSync(join(routes, '+page.svelte'), '<h1>Home</h1>\n');
+    // A fresh starter (pages only) is not decided: no secret until the server session's files are there.
+    expect((await create('--no-file')).errors).toEqual([]);
+    writeFileSync(join(project, 'src', 'hooks.server.ts'), 'export const handle = undefined;\n');
     const done = await create();
     expect(done.errors).toEqual([]);
     const written = /^BRIDGE_SESSION_SECRET=([A-Za-z0-9_-]{43})$/m.exec(envOf('.env'));
@@ -312,7 +315,7 @@ describe('bridge key create writes the key to the project (TBP-1363)', () => {
     writeFileSync(join(project, '.env'), '');
     expect((await create()).errors).toEqual([]);
     expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
-    // An API only (no pages): no session.
+    // An API only (no pages): no session, though hooks.server is there.
     rmSync(join(project, 'svelte.config.js'));
     rmSync(join(routes, '+page.svelte'));
     writeFileSync(join(project, '.env'), '');

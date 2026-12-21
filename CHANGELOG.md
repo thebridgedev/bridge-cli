@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.26] - 2026-12-21
+
+### Fixed
+
+- **SSR decides the server session, not server files (TBP-1363).** `bridge app setup` registered the session's sign-in return (`/auth/session/callback`) and, on SvelteKit 3, declared `BRIDGE_SESSION_SECRET` for any app with a `hooks.server`, `+layout.server` or `+page.server` file. Now that is only when SvelteKit builds the pages on the server: the app has pages, its root `+layout` does not say `ssr = false`, it is not built with adapter-static, and it has one of those files. An app with SSR off and its own API routes, or SvelteKit as an API with no pages, gets the app key only. `bridge key create` writes `BRIDGE_SESSION_SECRET` on the same rule (a fresh starter with pages only gets none until the session's files are there).
+
 ## [1.0.0-alpha.25] - 2026-12-21
 
 ### Changed

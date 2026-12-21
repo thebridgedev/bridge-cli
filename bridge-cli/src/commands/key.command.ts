@@ -6,7 +6,7 @@ import { call } from '../core/http.js';
 import { ROUTES } from '../core/routes.js';
 import { fillPath } from '../core/urls.js';
 import { newSessionSecret, planSave, SESSION_SECRET_VAR, writeKey } from '../setup/key-save.js';
-import { rendersPagesOnServer, svelteKitMajor } from '../setup/sveltekit-env.js';
+import { serverUsesOf, svelteKitMajor } from '../setup/sveltekit-env.js';
 import { action, collect, type Deps } from './context.js';
 
 /** What the app's server does with its key, and the privilege each needs: shown on `bridge key create --help`. */
@@ -53,7 +53,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
 
   const create = key
     .command('create')
-    .description('Make an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise, as `bridge key save` writes it (readable only by you, added to .gitignore if git would not ignore it, refused if git tracks it). The key is not printed; with --no-file it is shown this once instead, for your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`. A SvelteKit app that builds its pages on the server (SSR on: pages, no `ssr = false` in the root +layout, not adapter-static) also gets BRIDGE_SESSION_SECRET when the file has none (32 random bytes, never shown, never replaced): --session asks for it in any project, --no-session leaves it out')
+    .description('Make an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise, as `bridge key save` writes it (readable only by you, added to .gitignore if git would not ignore it, refused if git tracks it). The key is not printed; with --no-file it is shown this once instead, for your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`. A SvelteKit app that builds its pages on the server (SSR on: pages, no `ssr = false` in the root +layout, not adapter-static, and a hooks.server, +layout.server or +page.server file) also gets BRIDGE_SESSION_SECRET when the file has none (32 random bytes, never shown, never replaced): --session asks for it in any project, --no-session leaves it out')
     .requiredOption('--name <name>', 'What the key is for, such as "API server"')
     .option('--privilege <privilege>', PRIVILEGE_HELP, collect)
     .option('--expires-in-days <days>', 'Days until it expires, 1 to 365 (default 90)', days)
@@ -78,7 +78,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
         }
         // The session secret: asked for, or a SvelteKit app that builds its pages on the server (its session needs one).
         const projectDir = resolve(opts.dir ?? '.');
-        const wantsSession = plan !== null && (opts.session ?? ((await svelteKitMajor(projectDir)) !== null && (await rendersPagesOnServer(projectDir))));
+        const wantsSession = plan !== null && (opts.session ?? ((await svelteKitMajor(projectDir)) !== null && (await serverUsesOf(projectDir)).includes('server-rendering')));
         const sessionSecret = wantsSession && plan !== null && !plan.hasSessionSecret ? newSessionSecret() : null;
         const made = await keys.create(c, appId, {
           name: opts.name,
