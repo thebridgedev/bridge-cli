@@ -228,3 +228,63 @@ describe('bridge key save', () => {
     expect(readFileSync(join(project, 'real', 'env'), 'utf8')).toBe('');
   });
 });
+
+describe('bridge key create writes the key to the project (TBP-1363)', () => {
+  const create = (...extra: string[]) => cli.run(['key', 'create', '--name', 'API server', '--dir', project, ...extra]);
+  const keyRequests = () => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/apps/${appId}/keys`));
+
+  it('writes BRIDGE_APP_KEY to .env on SvelteKit, 0600, keeps the other lines, adds .gitignore, and never prints the key', async () => {
+    git('init', '-q');
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@nebulr-group/bridge-svelte': '1.0.0-alpha.48' } }));
+    writeFileSync(join(project, '.env'), 'PUBLIC_BRIDGE_ISSUER=https://bridge.test/identity-access/apps/x\n', { mode: 0o644 });
+    const done = await create();
+    expect(done.errors).toEqual([]);
+    const { key } = savedKey();
+    expect(envOf('.env')).toBe(`PUBLIC_BRIDGE_ISSUER=https://bridge.test/identity-access/apps/x\nBRIDGE_APP_KEY=${key}\n`);
+    expect(modeOf('.env')).toBe(0o600);
+    expect(execFileSync('git', ['check-ignore', '.env'], { cwd: project, encoding: 'utf8' }).trim()).toBe('.env');
+    expect(done.data).toMatchObject({ name: 'API server', envFile: '.env', variable: 'BRIDGE_APP_KEY' });
+    expect(done.data.key).toBeUndefined();
+    expect(done.infos).toContain('Added .env to .gitignore.');
+    expect(done.infos.some((line) => line.startsWith('Wrote the key to .env as BRIDGE_APP_KEY'))).toBe(true);
+    expect(done.output).not.toContain(savedKey().secret);
+  });
+
+  it('refuses a file that already has a key before any key is made; --replace replaces it', async () => {
+    writeFileSync(join(project, '.env'), 'BRIDGE_APP_KEY=bk.old.k.s\n');
+    const refused = await create();
+    expect(refused.error).toMatchObject({ code: 'conflict' });
+    expect(String(refused.error?.['message'])).toContain('No key was made');
+    expect(keyRequests()).toEqual([]);
+    expect(envOf('.env')).toBe('BRIDGE_APP_KEY=bk.old.k.s\n');
+    const replaced = await create('--replace');
+    expect(replaced.errors).toEqual([]);
+    expect(envOf('.env')).toBe(`BRIDGE_APP_KEY=${savedKey().key}\n`);
+  });
+
+  it('refuses a file git tracks before any key is made', async () => {
+    writeFileSync(join(project, '.env'), 'OTHER=1\n');
+    git('init', '-q');
+    git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'add', '.env');
+    const refused = await create();
+    expect(refused.error).toMatchObject({ code: 'forbidden' });
+    expect(String(refused.error?.['message'])).toContain('git tracks .env');
+    expect(String(refused.error?.['message'])).toContain('No key was made');
+    expect(keyRequests()).toEqual([]);
+  });
+
+  it('writes .env.local on Next.js, or the --file given', async () => {
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { next: '16.0.0' } }));
+    expect((await create()).data.envFile).toBe('.env.local');
+    expect(envOf('.env.local')).toBe(`BRIDGE_APP_KEY=${savedKey().key}\n`);
+    expect((await create('--file', '.env.production.local')).data.envFile).toBe('.env.production.local');
+  });
+
+  it('--no-file shows the key once and writes nothing', async () => {
+    const shown = await create('--no-file');
+    expect(shown.errors).toEqual([]);
+    expect(shown.data.key).toBe(savedKey().key);
+    expect(shown.infos.join('\n')).toContain('shown this once');
+    expect(() => statSync(join(project, '.env'))).toThrow();
+  });
+});

@@ -123,7 +123,7 @@ describe('stripe', () => {
 
   it('a change that needs a recent sign-in, long after sign-in, says so', async () => {
     fake.advance(10 * 60_000);
-    const done = await cli.run(['key', 'create', '--name', 'ci']);
+    const done = await cli.run(['key', 'create', '--name', 'ci', '--no-file']);
     expect(done.error).toMatchObject({ code: 'reauthenticate' });
     expect(String(done.error?.['hint'])).toContain('recent sign-in');
     expect(fake.keys.size).toBe(0);

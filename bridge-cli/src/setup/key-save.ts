@@ -100,8 +100,11 @@ export async function addToGitignore(projectDir: string, name: string): Promise<
   await writeFile(file, `${before}${gap}# The app key, saved by bridge key save: never committed.\n/${name}\n`, 'utf8');
 }
 
-/** The file `bridge key save` writes, and what is in it now. Refuses before anything is spent. */
-export async function planSave(projectDir: string, given: string | undefined): Promise<SavePlan> {
+/**
+ * The file `bridge key save` (or `bridge key create`) writes, and what is in it now. Refuses before anything is spent;
+ * `unspent` says what the refusal left as it was.
+ */
+export async function planSave(projectDir: string, given: string | undefined, unspent = 'Nothing was saved, and the code still works.'): Promise<SavePlan> {
   const name = given === undefined ? await envFileFor(projectDir) : given;
   const file = isAbsolute(name) ? name : resolve(projectDir, name);
   const inProject = relative(projectDir, file);
@@ -118,7 +121,7 @@ export async function planSave(projectDir: string, given: string | undefined): P
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   if (await trackedByGit(projectDir, shown)) {
-    throw new CliError('forbidden', `git tracks ${shown}, so the key would be committed. Nothing was saved, and the code still works.`, {
+    throw new CliError('forbidden', `git tracks ${shown}, so the key would be committed. ${unspent}`, {
       hint: `Stop tracking it first (git rm --cached ${shown}, then add it to .gitignore), or pass --file with a file git does not track.`,
     });
   }

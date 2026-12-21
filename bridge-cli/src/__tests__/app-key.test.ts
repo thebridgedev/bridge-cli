@@ -200,7 +200,7 @@ describe('key', () => {
   });
 
   it('create shows the secret once; list and revoke', async () => {
-    const made = await cli.run(['key', 'create', '--name', 'production server', '--privilege', 'users:read', '--expires-in-days', '30']);
+    const made = await cli.run(['key', 'create', '--name', 'production server', '--privilege', 'users:read', '--expires-in-days', '30', '--no-file']);
     expect(last('POST', `/v2/identity-access/apps/${appId}/keys`)?.body).toEqual({ name: 'production server', privileges: ['users:read'], expiresInDays: 30 });
     expect(made.data.key).toMatch(new RegExp(`^bk\\.${appId}\\.`));
     expect(made.infos.join('\n')).toContain('shown this once');
@@ -213,14 +213,14 @@ describe('key', () => {
 
   it('create long after sign-in: says to sign in again', async () => {
     fake.advance(10 * 60_000);
-    const done = await cli.run(['key', 'create', '--name', 'late']);
+    const done = await cli.run(['key', 'create', '--name', 'late', '--no-file']);
     expect(done.error).toMatchObject({ code: 'reauthenticate', status: 401 });
     expect(String(done.error?.['hint'])).toContain('within 5 minutes');
   });
 
   it('refuses days outside 1 to 365 before calling', async () => {
     const before = fake.requests.length;
-    expect((await cli.run(['key', 'create', '--name', 'x', '--expires-in-days', '400'])).error).toMatchObject({ code: 'usage' });
+    expect((await cli.run(['key', 'create', '--name', 'x', '--expires-in-days', '400', '--no-file'])).error).toMatchObject({ code: 'usage' });
     expect(fake.requests.length).toBe(before);
   });
 });

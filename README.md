@@ -78,7 +78,7 @@ PUBLIC_BRIDGE_ISSUER: { public: true },
 BRIDGE_APP_KEY: { schema: (value) => value }, // read when the app starts, so a build needs no secret
 ```
 
-Without that declaration the key reads as empty even when it is set, and `@nebulr-group/bridge-svelte`'s server refuses to start. Setup never writes the key itself: make one with `bridge key create --name <name>` and keep it in your server's secrets as `BRIDGE_APP_KEY`. SvelteKit 2 reads `.env` as it is and needs no declaration.
+Without that declaration the key reads as empty even when it is set, and `@nebulr-group/bridge-svelte`'s server refuses to start. Setup never makes the key itself: `bridge key create --name <name>` makes one and writes it to `.env` as `BRIDGE_APP_KEY`. SvelteKit 2 reads `.env` as it is and needs no declaration.
 
 ## Set up an app
 
@@ -92,8 +92,9 @@ bridge app address add https://myapp.com/auth/callback --use sign-in-return
 bridge app address add https://myapp.com --use browser-origin
 bridge app address list
 
-# 3. A key for your server. The secret is shown once: put it in your server's secrets.
-bridge key create --name "production server"
+# 3. A key for your server, written to .env as BRIDGE_APP_KEY (.env.local for Next.js), never printed.
+#    For a key that goes straight into a secrets store: --no-file shows it once instead.
+bridge key create --name "API server"
 
 # 4. Plans: prices, a trial, a per-unit usage price, features and limits.
 bridge metric set exports --kind counter --name "Exports"
@@ -199,7 +200,7 @@ Exit codes: `0` done, `1` refused or failed, `2` Bridge could not be reached or 
 - The browser is opened with no shell: the address is one argument to `open`, `xdg-open`, or `rundll32 url.dll,FileProtocolHandler` on Windows.
 - Browser sign-in listens on `127.0.0.1` only, on a port the system picks, checks the `state` it sent, requires the issuer to name itself on the callback (`iss`, RFC 9207), and uses PKCE (S256).
 - The session and settings files are written with no symlink followed: to a new 0600 file in a 0700 directory you own, then renamed into place.
-- The CLI never makes an app key behind your back: `bridge key create` makes one and shows the secret once; `bridge key save` swaps a one-time code someone signed in asked for (`bridge key code`, or the MCP) for a key and writes it into the project's env file without printing it. No other command makes one.
+- The CLI never makes an app key behind your back: `bridge key create` makes one and writes it into the project's env file without printing it (`--no-file` shows it once instead); `bridge key save` swaps a one-time code someone signed in asked for (`bridge key code`, or the MCP) for a key and writes it into the project's env file without printing it. No other command makes one.
 - Passwords and Stripe keys are read without echo or from stdin, never from arguments, and never kept.
 
 ## Use it from code

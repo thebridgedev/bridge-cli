@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.25] - 2026-12-21
+
+### Changed
+
+- **`bridge key create` writes the key to your project (TBP-1363).** `bridge key create --name "API server"` writes the new key to `.env` as `BRIDGE_APP_KEY` (`.env.local` for Next.js, or `--file`), the way `bridge key save` does: the file readable only by you (0600), added to `.gitignore` when git would not ignore it, a file git tracks refused, and a key already in the file kept unless you pass `--replace`. Every refusal comes before the key is made. The key is no longer printed; the result names the file (`envFile`, `variable`). `--no-file` keeps the old way: no file, the key shown once, for a key that goes straight into a secrets store. `--dir` names the project's folder.
+
 ## [1.0.0-alpha.24] - 2026-12-21
 
 ### Changed
