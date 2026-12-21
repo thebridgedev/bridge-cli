@@ -77,6 +77,42 @@ export async function serverUsesOf(projectDir: string): Promise<ServerUse[]> {
   return SERVER_USES.filter((each) => found.has(each));
 }
 
+/**
+ * Whether SvelteKit builds the project's pages on the server (SSR on), which is what decides the server session: it has
+ * pages (a `+page.svelte`), its root `+layout` does not say `export const ssr = false`, and it is not built with
+ * adapter-static. Server files alone decide nothing: an SSR-off app with `+server` routes, or an API with no pages, runs
+ * `bridgeHandle({ rules })` without the session.
+ */
+export async function rendersPagesOnServer(projectDir: string): Promise<boolean> {
+  const routes = join(projectDir, 'src', 'routes');
+  let pages = false;
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (pages || depth > 12) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) await walk(join(dir, entry.name), depth + 1);
+      } else if (/^\+page(@[^.]*)?\.svelte$/.test(entry.name)) pages = true;
+    }
+  };
+  await walk(routes, 0);
+  if (!pages) return false;
+  for (const name of ['+layout.ts', '+layout.js']) {
+    const text = await readFile(join(routes, name), 'utf8').catch(() => '');
+    if (/export\s+const\s+ssr\s*(?::[^=]+)?=\s*false\b/.test(text)) return false;
+  }
+  for (const name of ['svelte.config.js', 'svelte.config.ts', 'svelte.config.mjs', 'vite.config.ts', 'vite.config.js', 'package.json']) {
+    const text = await readFile(join(projectDir, name), 'utf8').catch(() => '');
+    if (text.includes('@sveltejs/adapter-static')) return false;
+  }
+  return true;
+}
+
 /** The SvelteKit major a project uses: the installed one, else the one its package.json asks for; null for none. */
 export async function svelteKitMajor(projectDir: string): Promise<number | null> {
   const installed = await readJson(join(projectDir, 'node_modules', '@sveltejs', 'kit', 'package.json'));

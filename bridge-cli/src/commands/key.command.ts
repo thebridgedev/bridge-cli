@@ -6,7 +6,7 @@ import { call } from '../core/http.js';
 import { ROUTES } from '../core/routes.js';
 import { fillPath } from '../core/urls.js';
 import { newSessionSecret, planSave, SESSION_SECRET_VAR, writeKey } from '../setup/key-save.js';
-import { serverUsesOf, svelteKitMajor } from '../setup/sveltekit-env.js';
+import { rendersPagesOnServer, svelteKitMajor } from '../setup/sveltekit-env.js';
 import { action, collect, type Deps } from './context.js';
 
 /** What the app's server does with its key, and the privilege each needs: shown on `bridge key create --help`. */
@@ -53,7 +53,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
 
   const create = key
     .command('create')
-    .description('Make an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise, as `bridge key save` writes it (readable only by you, added to .gitignore if git would not ignore it, refused if git tracks it). The key is not printed; with --no-file it is shown this once instead, for your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`. A SvelteKit app with server code of its own (a +server, +page.server, +layout.server or hooks.server file) also gets BRIDGE_SESSION_SECRET when the file has none (32 random bytes, never shown, never replaced): --session asks for it in any project, --no-session leaves it out')
+    .description('Make an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise, as `bridge key save` writes it (readable only by you, added to .gitignore if git would not ignore it, refused if git tracks it). The key is not printed; with --no-file it is shown this once instead, for your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`. A SvelteKit app that builds its pages on the server (SSR on: pages, no `ssr = false` in the root +layout, not adapter-static) also gets BRIDGE_SESSION_SECRET when the file has none (32 random bytes, never shown, never replaced): --session asks for it in any project, --no-session leaves it out')
     .requiredOption('--name <name>', 'What the key is for, such as "API server"')
     .option('--privilege <privilege>', PRIVILEGE_HELP, collect)
     .option('--expires-in-days <days>', 'Days until it expires, 1 to 365 (default 90)', days)
@@ -61,7 +61,7 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
     .option('--no-file', 'Write no file: show the key this once, to put in your server\'s secrets yourself')
     .option('--replace', 'Replace a different BRIDGE_APP_KEY already in the file')
     .option('--dir <path>', 'The project\'s root folder (default: here)')
-    .option('--session', 'Also write BRIDGE_SESSION_SECRET, the server session\'s secret, when the file has none (default: on for a SvelteKit app with server code of its own)')
+    .option('--session', 'Also write BRIDGE_SESSION_SECRET, the server session\'s secret, when the file has none (default: on for a SvelteKit app that builds its pages on the server)')
     .option('--no-session', 'Write no BRIDGE_SESSION_SECRET')
     .action(
       action(deps, async (ctx, opts: { name: string; privilege?: string[]; expiresInDays?: number; file?: string | false; replace?: boolean; dir?: string; session?: boolean }) => {
@@ -76,9 +76,9 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
         if (plan === null && opts.session === true) {
           throw new CliError('invalid', '--session writes BRIDGE_SESSION_SECRET into the env file, and --no-file writes none. No key was made.', { hint: 'Leave out --no-file, or make the secret yourself (32 random bytes) and keep it in the server\'s secrets.' });
         }
-        // The session secret: asked for, or a SvelteKit app with server code of its own (its server session needs one).
+        // The session secret: asked for, or a SvelteKit app that builds its pages on the server (its session needs one).
         const projectDir = resolve(opts.dir ?? '.');
-        const wantsSession = plan !== null && (opts.session ?? ((await svelteKitMajor(projectDir)) !== null && (await serverUsesOf(projectDir)).length > 0));
+        const wantsSession = plan !== null && (opts.session ?? ((await svelteKitMajor(projectDir)) !== null && (await rendersPagesOnServer(projectDir))));
         const sessionSecret = wantsSession && plan !== null && !plan.hasSessionSecret ? newSessionSecret() : null;
         const made = await keys.create(c, appId, {
           name: opts.name,

@@ -280,10 +280,11 @@ describe('bridge key create writes the key to the project (TBP-1363)', () => {
     expect((await create('--file', '.env.production.local')).data.envFile).toBe('.env.production.local');
   });
 
-  it('writes BRIDGE_SESSION_SECRET too for a SvelteKit app with server code, never shown, never replaced; --session and --no-session decide', async () => {
+  it('writes BRIDGE_SESSION_SECRET too when SvelteKit builds pages on the server, never shown, never replaced; --session and --no-session decide', async () => {
     writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@sveltejs/kit': '^2.0.0', '@nebulr-group/bridge-svelte': '1.0.0-alpha.48' } }));
-    mkdirSync(join(project, 'src'), { recursive: true });
-    writeFileSync(join(project, 'src', 'hooks.server.ts'), 'export const handle = undefined;\n');
+    const routes = join(project, 'src', 'routes');
+    mkdirSync(join(routes, 'api', 'items'), { recursive: true });
+    writeFileSync(join(routes, '+page.svelte'), '<h1>Home</h1>\n');
     const done = await create();
     expect(done.errors).toEqual([]);
     const written = /^BRIDGE_SESSION_SECRET=([A-Za-z0-9_-]{43})$/m.exec(envOf('.env'));
@@ -295,14 +296,29 @@ describe('bridge key create writes the key to the project (TBP-1363)', () => {
     expect(again.errors).toEqual([]);
     expect(envOf('.env')).toContain(`BRIDGE_SESSION_SECRET=${written?.[1]}`);
     expect(again.data).toMatchObject({ sessionSecret: 'kept' });
-    // --no-session: none; --session: one in any project.
+    // --no-session: none.
     writeFileSync(join(project, '.env'), '');
     expect((await create('--no-session')).errors).toEqual([]);
     expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
-    rmSync(join(project, 'src'), { recursive: true });
+    // SSR off with its own +server routes: no session, whatever server files there are.
+    writeFileSync(join(routes, '+layout.ts'), 'export const ssr = false;\n');
+    writeFileSync(join(routes, 'api', 'items', '+server.ts'), 'export const GET = () => new Response();\n');
     writeFileSync(join(project, '.env'), '');
     expect((await create()).errors).toEqual([]);
     expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // adapter-static: SSR off too.
+    rmSync(join(routes, '+layout.ts'));
+    writeFileSync(join(project, 'svelte.config.js'), "import adapter from '@sveltejs/adapter-static';\nexport default { kit: { adapter: adapter() } };\n");
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // An API only (no pages): no session.
+    rmSync(join(project, 'svelte.config.js'));
+    rmSync(join(routes, '+page.svelte'));
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // --session: one in any project; with --no-file refused before a key is made.
     writeFileSync(join(project, '.env'), '');
     expect((await create('--session')).errors).toEqual([]);
     expect(envOf('.env')).toMatch(/^BRIDGE_SESSION_SECRET=[A-Za-z0-9_-]{43}$/m);
