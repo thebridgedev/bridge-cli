@@ -1,6 +1,6 @@
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { InvalidArgumentError, type Command } from 'commander';
+import { InvalidArgumentError, Option, type Command } from 'commander';
 import { FLAG_STATES, VALUE_TYPES, flags, parseCondition, parseRule, parseValue, type Flag, type FlagFields, type FlagState, type Rule, type ValueType } from '../api/flags.js';
 import { evaluateFlag } from '../flag-evaluator/evaluate.js';
 import type { EvaluationContext, FlagDefinition, SegmentDefinition } from '../flag-evaluator/model.js';
@@ -53,7 +53,9 @@ const withFlagOptions = (cmd: Command) =>
     .option('--rule-file <file>', 'The rule from a JSON file')
     .option('--when <condition>', 'A condition of a one-branch rule, "<attribute> <operator> <value>", such as "privileges contains users:write"; repeat to AND them', collect)
     .option('--rollout <percent>', 'With --when: only this share of the people it matches', percent)
-    .option('--public', 'Visitors who are not signed in may read it');
+    // No longer needed: Bridge gives signed-out visitors every flag whose rules don't depend on who is signed
+    // in. Still accepted and sent, so scripts that pass it keep working; hidden from help.
+    .addOption(new Option('--public', 'No longer needed').hideHelp());
 
 /** A one-branch rule from `--when` conditions: matches give the on value, everyone else the off value. */
 function whenRule(conditions: string[], onValue: unknown, offValue: unknown, rollout: number | undefined): Rule {
@@ -121,7 +123,7 @@ export function registerFlagCommands(program: Command, deps: Deps): void {
     }),
   );
 
-  withFlagOptions(flag.command('update <key>').description('Change a flag').option('--new-key <key>', 'Rename it').option('--private', 'Only signed-in people may read it')).action(
+  withFlagOptions(flag.command('update <key>').description('Change a flag').option('--new-key <key>', 'Rename it').addOption(new Option('--private', 'No longer needed').hideHelp())).action(
     action(deps, async (ctx, key: string, opts: FlagOptions & { newKey?: string; private?: boolean }) => {
       const given = await ruleFrom(opts);
       if (opts.when !== undefined && given !== undefined) throw new CliError('invalid', 'Give the rule with --when or with --rule / --rule-file, not both.');
