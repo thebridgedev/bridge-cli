@@ -102,7 +102,7 @@ const theme = flag('theme', 'light');        // a store: $theme
 
 ## On your server
 
-In an app with server code of its own (`bridge guide svelte`, step 0, kind 2), the route rules gate API routes, form actions and server loads the same way as pages: one rules file, given to `bridgeBootstrap` and to `bridgeHandle`.
+When the SvelteKit app has a `hooks.server.ts` (`bridge guide svelte`, step 0), the route rules gate its API routes (and, with SSR on, its form actions and server loads) the same way as pages: one rules file, given to `bridgeBootstrap` and to `bridgeHandle`.
 
 ```ts
 // src/lib/bridge.rules.ts
@@ -113,14 +113,14 @@ export const rules = [
 ```
 
 ```ts
-// src/hooks.server.ts (the server session, as in `bridge guide svelte`)
+// src/hooks.server.ts (SSR on; with SSR off it is bridgeHandle({ rules }), as in `bridge guide svelte`)
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
 import { rules } from '$lib/bridge.rules';
 
 export const handle = bridgeHandle({ rules, session: true });
 ```
 
-An API route whose flag is off is refused `403` (`402` when the flag needs a plan the workspace isn't on) before it runs; a page goes to its `redirectTo`, else `403`. Inside a route, `require(event, { featureFlag: 'reports' })` gates one handler, and `flagsFor(event)` gives every result for the caller. The browser calls the endpoint with `bridgeFetch`, which carries the token. A front end only has no server of its own: its backend gates instead, such as NestJS with `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).
+An API route whose flag is off is refused `403` (`402` when the flag needs a plan the workspace isn't on) before it runs; a page goes to its `redirectTo`, else `403`. Inside a route, `require(event, { featureFlag: 'reports' })` gates one handler, and `flagsFor(event)` gives every result for the caller. The browser calls the endpoint with `bridgeFetch`, which carries the token. A front end with no API routes of its own: its backend gates instead, such as NestJS with `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).
 
 ## The standard flags
 

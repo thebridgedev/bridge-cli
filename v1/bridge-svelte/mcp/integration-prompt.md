@@ -12,19 +12,14 @@ Two things are not gates and are not flags: **numbers** are plan limits (`<Quota
 
 In SvelteKit: a piece of UI is `<FeatureFlag key="…">`; a page is a route rule `{ match: '/admin/*', featureFlag: 'admin-area', redirectTo: '/' }`; a nav link is the same `<FeatureFlag>` around the link. The browser shows or hides; your server enforces with `@nebulr-group/bridge-svelte/server` (or the backend plugin) on every call.
 
-## 0. Which kind of app
+## 0. SSR on or off
 
-Find out first; the setup follows from it. Read the project, then say which kind you found in one line:
+What decides the setup is whether SvelteKit builds the pages on the server (SSR), not whether the app has server files. Read the project, then say in one line which case you found:
 
-- `export const ssr` in `src/routes/+layout.ts` (`false` means the pages render only in the browser);
-- server files of its own: any `+server.ts`, `+page.server.ts`, `+layout.server.ts`, form `actions`, or `src/hooks.server.ts`;
-- the adapter in `svelte.config.js` (or the `sveltekit()` plugin in `vite.config.ts` on SvelteKit 3): `adapter-static` means no server.
-
-**1. A front end only.** No server code of its own: `ssr = false`, usually `adapter-static`, often with a separate backend (NestJS, Express, another API). Sign-in runs in the browser and the route rules go in `bridgeBootstrap({ rules })` (step 3). **No `bridgeHandle`.** The separate backend checks the token `bridgeFetch` sends (`bridge guide nestjs`, or `bridge guide javascript server`).
-
-**2. Front end and back end in one app.** Server code of its own (`+server.ts`, `+page.server.ts`, form actions, `hooks.server.ts`) and a server adapter (`adapter-node`, `adapter-auto`, `adapter-vercel`, ...). Run the server session with `bridgeHandle({ rules, session })` and one rules file for both sides (*An app with server code of its own*, below). The rules then protect pages, server loads, form actions and API routes on the server, and the browser's guard still runs.
-
-**Ask the developer** when the signs disagree (say `ssr = false` with an `adapter-node`, or server files with `adapter-static`), or when it is a new app with nothing to read yet: "Is this a front end only, with its own backend elsewhere, or will the SvelteKit app have server code of its own (API routes, server loads, form actions)?" An app with `ssr = false` that has `+server.ts` routes of its own counts as kind 2: recommend the session. (Without it, its API routes still take the token `bridgeFetch` sends, but a protected server load or form action is refused `401`, because SvelteKit sends no token with them.)
+1. **SSR off**: `export const ssr = false` in the root `src/routes/+layout.ts`, or `@sveltejs/adapter-static` in `svelte.config.js` (on SvelteKit 3, the `sveltekit()` plugin in `vite.config.ts`). Sign-in runs in the browser and the route rules go in `bridgeBootstrap({ rules })` (step 3). No session. If the app has `+server.ts` routes of its own, add `src/hooks.server.ts` with `bridgeHandle({ rules })` (no `session`) and the app key (*API routes in an app with SSR off*, below); otherwise no `bridgeHandle` at all. A separate backend checks the token `bridgeFetch` sends (`bridge guide nestjs`, or `bridge guide javascript server`).
+2. **SSR on, with pages** (`+page.svelte` files, no `ssr = false`, a server adapter): run the server session, `bridgeHandle({ rules, session: true })`, with one rules file for both sides (*SSR on: the server session*, below).
+3. **No pages, only `+server.ts` routes** (SvelteKit as an API for a separate front end): `bridgeHandle({ rules })` without `session`, plus the app key; no `bridgeBootstrap`.
+4. **A new or empty app, or unclear signs**: ask the developer, "Will SvelteKit build your pages on the server (SSR on), or run as a front end only?" and follow the answer.
 
 ## 1. Install (1.0 is in alpha)
 
@@ -123,19 +118,19 @@ export const load = bridgeBootstrap({
 
 That is the integration. What each piece does:
 
-- **`ssr = false`** keeps Bridge in the browser: a front end only (kind 1 in step 0). An app with server code of its own runs the server session instead (*An app with server code of its own*, below).
+- **`ssr = false`** keeps Bridge in the browser (step 0, case 1). With SSR on, the server signs people in instead (*SSR on: the server session*, below).
 - **Everything is protected by default** (`defaultAccess: 'protected'`). The sign-in pages under `auth.base` (`/auth`) are always reachable; open other pages with `public: true` rules. In an app that already has pages, ask the developer which of them need sign-in: a page that was open before stays open (`public: true`) unless they say otherwise. A signed-out visitor on a protected page goes to `/auth/sign-in?redirectUri=…` and comes back to that page afterwards.
 - **`<BridgeBootstrap>`** renders the app once Bridge is ready, starts flags and Live updates, follows the email links, and renders the "Confirm it is you" and upgrade dialogs. Write no ready-state logic of your own; put navigation and the shell inside it.
 - **The styles import** gives Bridge's components their structure and default look. Keep it, also with Tailwind or a component library, and make it match the app with `--bridge-*` tokens (step 5).
 - **The `[...bridge]` file** serves every sign-in page: `/auth/sign-in`, `/auth/sign-up`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/set-password`, `/auth/invite`, `/auth/workspaces`, `/auth/magic-link`, `/auth/passkey-setup`, and `/auth/profile` (the signed-in person's profile and Security settings: passkeys, password, two-step; link to it from your account menu). Any other address under `/auth` gets the app's own 404.
 
-**Route rules.** `match` is an exact path, a path with `*` (`'/docs/*'`) or a `RegExp`; the first match wins. `public: true` opens a page to visitors. `featureFlag: 'key'` (or `{ any: [...] }` / `{ all: [...] }`) with `redirectTo` closes a page while the flag is off. Adding a flag to a path that already has a rule is an edit of that rule, not a new one. In an app with server code of its own (below), the same list moves to `src/lib/bridge.rules.ts`, which `+layout.ts` and `hooks.server.ts` both import.
+**Route rules.** `match` is an exact path, a path with `*` (`'/docs/*'`) or a `RegExp`; the first match wins. `public: true` opens a page to visitors. `featureFlag: 'key'` (or `{ any: [...] }` / `{ all: [...] }`) with `redirectTo` closes a page while the flag is off. Adding a flag to a path that already has a rule is an edit of that rule, not a new one. With a `hooks.server.ts` (below), the same list moves to `src/lib/bridge.rules.ts`, which `+layout.ts` and `hooks.server.ts` both import.
 
-### An app with server code of its own: the server session
+### SSR on: the server session
 
-Kind 2 in step 0. Leave out `export const ssr = false;`: the server signs people in itself. The session lives in two cookies the page cannot read, so load functions, form actions and the first page after sign-in know who is signed in, and a signed-out visitor never gets a protected page's HTML. It needs three settings and three files besides the two above:
+Step 0, case 2. Leave out `export const ssr = false;`: the server signs people in itself. The session lives in two cookies the page cannot read, so load functions, form actions and the first page after sign-in know who is signed in, and a signed-out visitor never gets a protected page's HTML. It needs three settings and three files besides the two above:
 
-1. **The app key and the session secret, `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET`.** Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes the key into `.env` (readable only by its owner, kept out of git) and prints only "saved". Never read or print it. A developer at their own terminal runs `bridge key create --name "Server"` instead, which writes the key and, in a SvelteKit app with server code of its own, a new `BRIDGE_SESSION_SECRET` when `.env` has none (`--session` asks for it in any project).
+1. **The app key and the session secret, `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET`.** Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes the key into `.env` (readable only by its owner, kept out of git) and prints only "saved". Never read or print it. A developer at their own terminal runs `bridge key create --name "Server"` instead, which writes the key and, when SvelteKit builds the pages on the server, a new `BRIDGE_SESSION_SECRET` when `.env` has none (`--session` asks for it in any project).
 2. **If `.env` still has no `BRIDGE_SESSION_SECRET`** (the one-time code writes only the key): the app's own, at least 32 characters, separate from the app key. Make it and write it into `.env` in one step, without showing it:
 
    ```bash
@@ -189,6 +184,20 @@ Every page, server load, form action and API route (`+server.ts`) is then protec
 
 API routes and form actions get `application/problem+json`. Load functions read `event.locals.bridge.session`; `require(event)` and `flagsFor(event)` work as before. A route with credentials of its own that Bridge should not look at at all goes in `skip`.
 
+### API routes in an app with SSR off
+
+Step 0, cases 1 (with `+server.ts` routes) and 3. No session and no session secret: the pages call the routes with `bridgeFetch`, which sends the person's token, and the server checks it under the same rules. Write the app key with `bridge key code` (or `bridge key create --name "Server"`, which writes no session secret here), move the rules to `src/lib/bridge.rules.ts` as above, and add:
+
+```ts
+// src/hooks.server.ts: the issuer and BRIDGE_APP_KEY come from .env by themselves
+import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge.rules';
+
+export const handle = bridgeHandle({ rules });
+```
+
+Every `+server.ts` route is then protected unless a rule makes it public: `401` without a token, `403` (or `402`) when a rule's flag is off, `503` while Bridge can't be reached, as `application/problem+json`. Nothing else is needed for server loads or form actions; keep the data behind `+server.ts` routes.
+
 ## 4. Signed in, signing out, calling your API
 
 ```svelte
@@ -225,7 +234,7 @@ import { bridgeFetch } from '@nebulr-group/bridge-svelte';
 const res = await bridgeFetch('/api/projects', { method: 'POST', body: JSON.stringify(input) });
 ```
 
-The server side of that call checks the token: in an app with server code of its own, `bridgeHandle` with the route rules (*An app with server code of its own*, above); for a front end only, its separate backend, such as NestJS with `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`).
+The server side of that call checks the token: `bridgeHandle` with the route rules in `src/hooks.server.ts` when the SvelteKit app has its own API routes (above); otherwise the separate backend, such as NestJS with `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs`).
 
 ## 5. The look
 
@@ -249,7 +258,7 @@ Reach for these before writing an equivalent; each is imported from `@nebulr-gro
 - The app has a default sign-in return (`<origin>/auth/callback`), or sign-up cannot finish
 - `.env` has `PUBLIC_BRIDGE_ISSUER` (and `src/env.ts` declares it on SvelteKit 3)
 - The dev origin is a `browser-origin` address and `<origin>/auth` the `email-links` address
-- The kind of app is decided (step 0). A front end only: `src/routes/+layout.ts` has `ssr = false` and `export const load = bridgeBootstrap({ rules })`, and there is no `bridgeHandle`. An app with server code of its own: no `ssr` line, `src/lib/bridge.rules.ts` shared by `+layout.ts` and `hooks.server.ts` (`bridgeHandle({ rules, session })`), and `.env` has `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` too
+- SSR is decided (step 0). SSR off: `src/routes/+layout.ts` has `ssr = false` and `export const load = bridgeBootstrap({ rules })`; `bridgeHandle({ rules })` without session only when there are `+server.ts` routes. SSR on: no `ssr` line, `src/lib/bridge.rules.ts` shared by `+layout.ts` and `hooks.server.ts` (`bridgeHandle({ rules, session: true })`), `+layout.server.ts`, and `.env` has `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` too
 - `src/routes/+layout.svelte`: styles imported, the app inside `<BridgeBootstrap>`, no ready flag of your own
 - `src/routes/auth/[...bridge]/+page.svelte` renders `<BridgeAuthRoutes />`
 - The look follows the app (`bridge guide svelte branding`)
