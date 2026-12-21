@@ -122,7 +122,7 @@ import() { … }
 
 ## Public routes
 
-`@Public()` opens a route to everyone, keys included. A public route still reads flags: only flags marked public (`bridge flag create <key> --public`, or `--public` on `bridge flag update`) give a result; every other flag gives its fallback. A webhook receiver (`@BridgeWebhook()`) is public and checked by signature instead.
+`@Public()` opens a route to everyone, keys included. A public route still reads flags: only flags whose rule doesn't depend on who is signed in give a result; every other flag gives its fallback. A webhook receiver (`@BridgeWebhook()`) is public and checked by signature instead.
 
 ## Sign-in itself happens in the frontend
 

@@ -41,7 +41,7 @@ provideBridge({
 - The rules guard every route the app has, with no `canActivate` to add: `provideBridge` runs them on every navigation.
 - The first rule whose `match` fits decides. `match` is an exact path, a path with `*`, or a `RegExp`.
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: the home page after sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public (`bridge flag update <key> --public`).
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A signed-out visitor reads a flag only when its rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
 - The guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 
@@ -154,7 +154,6 @@ Who should get the feature (everyone, a share, a plan, a privilege, named people
 | On, off, back | `toggle_feature_flag` | `bridge flag on <key>`, `bridge flag off <key>` (the kill switch, keeps the rule), `bridge flag restore <key>` |
 | Who gets it, for given facts | `evaluate_feature_flag` | `bridge flag eval <key> --context '{"bridge:billing.entitlement.analytics":true}'` |
 | Later, at a time | `set_flag_schedule` | `bridge flag schedule set <key> --at <time> --state on` |
-| Readable by visitors | `update_feature_flag` | `bridge flag update <key> --public` |
 
 A flag has three states: `off` (everyone gets the off value), `on` (everyone gets the on value) and `on-with-rule` (the rule decides). A rule is ordered branches of AND-ed conditions; the first match wins and everyone else gets the off value. `--when` builds a one-branch rule; repeat it to AND conditions, add `--rollout <percent>` for a share. A share under 100 needs an identity, which a signed-in person has.
 
@@ -175,4 +174,4 @@ The facts a rule may read, from the token and Billing:
 
 - The flag never turns on: `bridge flag get <key>` (MCP `get_flag`) shows its state and rule; `bridge flag eval <key> --context '…'` (MCP `evaluate_feature_flag`) with the person's facts shows what the rule gives.
 - On for some and not others: the rule reads something the person lacks; look at their privileges (`bridge member get <member>`) or the plan's features (`bridge plan get <plan>`).
-- A signed-out visitor never sees it: the flag is not public (`bridge flag update <key> --public`).
+- A signed-out visitor never sees it: its rule depends on who is signed in (a privilege, role, user, workspace or plan, maybe through a segment), so a visitor gets the fallback.

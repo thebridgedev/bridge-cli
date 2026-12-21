@@ -18,7 +18,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | Several flags | `@RequireFlag({ any: ['a', 'b'] })` or `{ all: [...] }` |
 | A value inside the handler (a page size, a variant) | `@Flag('key', fallback)` as a parameter |
 | Several values, or a reason | `@Flags()` (a `FlagSet`) or `BridgeService.flags.forRequest(request)` |
-| Code with no request, for anyone (startup, a public job) | `BridgeService.flags.forVisitor(hints)`: public flags only |
+| Code with no request, for anyone (startup, a public job) | `BridgeService.flags.forVisitor(hints)`: flags whose rules don't depend on who is signed in |
 | A scheduled job or admin task for one workspace | `BridgeService.flags.forWorkspace(workspaceId)` and `quota(metric, { workspace })`, with the app key |
 
 All of them need the module (`BridgeModule.forRoot(...)`, see the integration guide) and the guard on the route: the guard reads the caller's results once per request and the decorators use them.
@@ -82,6 +82,8 @@ bridge flag get reports
 bridge flag eval reports --context '{"privileges":["reports:read"]}'
 ```
 
+Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+
 Who should get a feature (everyone, a share, a plan, named workspaces) is the developer's decision: ask before writing the rule. Rules read the caller as Bridge knows them (`privileges`, `user.*`, `tenant.*`) and the workspace's billing (`bridge:billing.entitlement.<feature>`, `bridge:billing.quota.<metric>.limit`, `.used`, `.remaining`). Never send a fact the caller supplied as if it were true.
 
 ## How the server stays current
@@ -89,13 +91,13 @@ Who should get a feature (everyone, a share, a plan, named workspaces) is the de
 There is nothing to keep current. For each request the guard asks Bridge for the caller's results, once, and the decorators share that answer. A flag turned off, a rule changed or a plan upgraded in Bridge applies from the next request: no restart, no cache to clear, and no live connection to hold open. Bridge sends no webhook for flag changes, and the server needs none.
 
 - **Signed-in callers and keys:** asked per request, never cached across requests.
-- **Visitors** (a `@Public()` route with no credential, or `flags.forVisitor()`): only flags marked public give a result; an answer is kept 10 seconds per set of facts, so a busy public route does not ask Bridge each time.
+- **Visitors** (a `@Public()` route with no credential, or `flags.forVisitor()`): only flags whose rules don't depend on who is signed in give a result; an answer is kept 10 seconds per set of facts, so a busy public route does not ask Bridge each time.
 - **A long-running job:** ask again at each unit of work instead of keeping one `FlagSet` for the job's life.
 - **When Bridge cannot answer:** every flag gives its fallback, so a gate stays closed (`@RequireFlag` refuses) and `@Flag` returns the fallback you wrote.
 
-## Public flags
+## Flags on a public route
 
-A flag marked public (`bridge flag create <key> --public`, or `bridge flag update <key> --public`) is what Bridge shows anyone, signed in or not. On a `@Public()` route a flag that is not public is absent: `@RequireFlag` on it refuses `403 FEATURE_OFF` and `@Flag` gives its fallback. Nothing is sent with the question, so the app key never speaks for a stranger.
+A signed-out visitor gets every flag that is on and whose rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). On a `@Public()` route any other flag is absent: `@RequireFlag` on it refuses `403 FEATURE_OFF` and `@Flag` gives its fallback. Nothing is sent with the question, so the app key never speaks for a stranger.
 
 ```ts
 @Public()
@@ -130,5 +132,5 @@ A key passes a flag gate when the flag's rule matches the key's privileges; othe
 ## Troubleshooting
 
 - **Always `403 FEATURE_OFF`:** work out what the rule gives a caller with `bridge flag eval <key> --context '<the caller's facts as JSON>'`; read the rule with `bridge flag rule show <key>`.
-- **`@Flag` always gives the fallback:** the route has no guard (no credential is read), the fallback's type differs from the flag's, or it is a `@Public()` route and the flag is not public.
+- **`@Flag` always gives the fallback:** the route has no guard (no credential is read), the fallback's type differs from the flag's, or it is a `@Public()` route and the flag's rule depends on who is signed in.
 - **A route rule never matches:** write `match` as the route is declared, with the global prefix (`/api/reports/:id`), not as a concrete URL.

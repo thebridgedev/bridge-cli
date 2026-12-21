@@ -147,7 +147,7 @@ Sign-in itself happens in the frontend (`bridge guide svelte`, `bridge guide ang
 ## Where to go next
 
 - **auth** (`bridge guide express auth`, MCP `get_integration_guide topic=auth framework=express`): rules, keys, `bridge.require`, `accept`.
-- **feature-flags**: `requireFlag`, rule `featureFlag`, `bridge.flags`, public flags.
+- **feature-flags**: `requireFlag`, rule `featureFlag`, `bridge.flags`, flags for visitors.
 - **billing**: plan limits, plan features, reading the workspace's plan, the refusals the frontend reads.
 - **team**: the workspace, members and invites from the server, webhooks.
 - Shared guides: `fit-together` (how roles, plans, limits and flags fit) before setting up any of them; `mechanisms` for how limits and upgrades work.
