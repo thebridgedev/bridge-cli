@@ -110,7 +110,101 @@ bridge guide flags --framework <svelte|nestjs|nextjs|react|angular|express|javas
 
 Each per-framework guide covers: the install (nothing more when the plugin is already there for sign-in), where flags start, the helpers above with runnable code, public flags for visitors, values other than on and off, and troubleshooting.
 
-**Create the flag the developer asked for** with its rule, after asking who gets it (`bridge guide decision feature-control`):
+**Which flag? Ask when the developer has not said.** A request like "We want to set up Feature flags in this app with The Bridge" names no flag. When the developer named none and the app has no flags of its own yet (`bridge flag list` shows only Bridge's standard `bridge-billing-manage`, `bridge-team-manage` and `bridge-app-active`, and the code reads no flag), offer two ways in, in these words, and wait for the answer:
+
+```
+Just want to try flags? I can create a demo banner for you.
+Or tell me what you want to switch and who should get it.
+```
+
+When the developer already said what to switch, skip the question and go to "Create the flag the developer asked for" below.
+
+### The demo banner
+
+Create the flag, public and off:
+
+```bash
+bridge flag create welcome-banner --description "Demo banner on the home page" \
+  --public   # so visitors who are not signed in can read it too
+```
+
+(MCP: `create_feature_flag` with `key: "welcome-banner"`, `state: "off"`, `public: true`.) A flag created with no rule starts off.
+
+Put it at the top of the app's home page with the framework's flag component (the per-framework guide's "Gate markup"), and keep what is already on the page. The text is exactly "Welcome! The banner is on." while the flag is on and "The banner is off." while it is off.
+
+SvelteKit, `src/routes/+page.svelte`:
+
+```svelte
+<script lang="ts">
+  import { FeatureFlag } from '@nebulr-group/bridge-svelte';
+</script>
+
+<FeatureFlag key="welcome-banner">
+  <p>Welcome! The banner is on.</p>
+  {#snippet fallback()}
+    <p>The banner is off.</p>
+  {/snippet}
+</FeatureFlag>
+```
+
+React, the component of the `/` route (`@nebulr-group/bridge-react`), and Next.js, `app/page.tsx` (`@nebulr-group/bridge-nextjs`; plain markup in both props works in a server component, no `'use client'` needed):
+
+```tsx
+import { FeatureFlag } from '@nebulr-group/bridge-react'; // Next.js: '@nebulr-group/bridge-nextjs'
+
+<FeatureFlag flagKey="welcome-banner" fallback={<p>The banner is off.</p>}>
+  <p>Welcome! The banner is on.</p>
+</FeatureFlag>
+```
+
+Angular, the home component: add `FeatureFlag` from `@nebulr-group/bridge-angular` to the component's `imports`, then in its template:
+
+```html
+<bridge-feature-flag key="welcome-banner" [fallback]="bannerOff">
+  <p>Welcome! The banner is on.</p>
+</bridge-feature-flag>
+<ng-template #bannerOff><p>The banner is off.</p></ng-template>
+```
+
+NestJS and Express have no home page. When a frontend is wired too, the banner goes on the frontend only. A backend on its own gets a public `GET /banner` endpoint, the per-framework guide's "Public flags" example:
+
+```ts
+// NestJS: in an existing controller
+import { Flag, Public } from '@nebulr-group/bridge-nestjs';
+
+@Public()
+@Get('banner')
+banner(@Flag('welcome-banner', false) on: boolean) {
+  return { message: on ? 'Welcome! The banner is on.' : 'The banner is off.' };
+}
+```
+
+```ts
+// Express: add { match: '/banner', public: true } to the rules passed to bridgeMiddleware
+app.get('/banner', async (req, res, next) => {
+  try {
+    const flags = await bridge.flags.forRequest(req);
+    res.json({ message: flags.enabled('welcome-banner') ? 'Welcome! The banner is on.' : 'The banner is off.' });
+  } catch (error) {
+    next(error);
+  }
+});
+```
+
+### What you should see
+
+When the demo banner was built, put these steps right below Step 5's success message:
+
+1. Open the app's home page (for a backend on its own: open `/banner` on the API's address). It shows "The banner is off."
+2. Run `bridge flag on welcome-banner` (MCP: `toggle_feature_flag` with `key: "welcome-banner"`, `enabled: true`).
+3. Reload the page (a NestJS API may answer visitors from a 10-second store: wait a few seconds).
+4. It shows "Welcome! The banner is on."
+
+`bridge flag off welcome-banner` turns it back off. If the home page asks for sign-in, sign in first; the banner reads the same either way.
+
+### Create the flag the developer asked for
+
+Create it with its rule, after asking who gets it (`bridge guide decision feature-control`):
 
 ```bash
 bridge flag create reports --description "The reports page" --when "privileges contains reports:read"
