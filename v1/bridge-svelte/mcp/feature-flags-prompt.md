@@ -102,26 +102,25 @@ const theme = flag('theme', 'light');        // a store: $theme
 
 ## On your server
 
+When the SvelteKit app has a `hooks.server.ts` (`bridge guide svelte`, step 0), the route rules gate its API routes (and, with SSR on, its form actions and server loads) the same way as pages: one rules file, given to `bridgeBootstrap` and to `bridgeHandle`.
+
 ```ts
-// src/hooks.server.ts
-import { env as publicEnv } from '$env/dynamic/public';
+// src/lib/bridge.rules.ts
+export const rules = [
+  { match: '/reports', featureFlag: 'reports', redirectTo: '/' },
+  { match: '/api/reports/*', featureFlag: 'reports' },
+];
+```
+
+```ts
+// src/hooks.server.ts (SSR on; with SSR off it is bridgeHandle({ rules }), as in `bridge guide svelte`)
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ issuer: publicEnv.PUBLIC_BRIDGE_ISSUER });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
-```ts
-// src/routes/api/reports/+server.ts
-import { json } from '@sveltejs/kit';
-import { requireFlag } from '@nebulr-group/bridge-svelte/server';
-
-export const GET = async (event) => {
-  const actor = await requireFlag(event, 'reports'); // 401 without a caller, 403 while the flag is off for them
-  return json({ workspace: actor.workspaceId });
-};
-```
-
-`flagsFor(event)` gives every result for the caller. Add `event.locals.bridge` to `App.Locals` (`import type { BridgeLocals } from '@nebulr-group/bridge-svelte/server'`). The browser calls the endpoint with `bridgeFetch`, which carries the token. A NestJS backend uses `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs feature-flags`).
+An API route whose flag is off is refused `403` (`402` when the flag needs a plan the workspace isn't on) before it runs; a page goes to its `redirectTo`, else `403`. Inside a route, `require(event, { featureFlag: 'reports' })` gates one handler, and `flagsFor(event)` gives every result for the caller. The browser calls the endpoint with `bridgeFetch`, which carries the token. A front end with no API routes of its own: its backend gates instead, such as NestJS with `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).
 
 ## The standard flags
 
