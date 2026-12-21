@@ -135,14 +135,14 @@ That is the integration. What each piece does:
 
 Kind 2 in step 0. Leave out `export const ssr = false;`: the server signs people in itself. The session lives in two cookies the page cannot read, so load functions, form actions and the first page after sign-in know who is signed in, and a signed-out visitor never gets a protected page's HTML. It needs three settings and three files besides the two above:
 
-1. **The app key, `BRIDGE_APP_KEY`.** Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes the key into `.env` (readable only by its owner, kept out of git) and prints only "saved". Never read or print it. (A developer at their own terminal may run `bridge key create --name "API server"` instead, which writes it the same way.)
-2. **A session secret, `BRIDGE_SESSION_SECRET`.** The app's own, at least 32 characters, separate from the app key. Make it and write it into `.env` in one step, without showing it:
+1. **The app key and the session secret, `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET`.** Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes the key into `.env` (readable only by its owner, kept out of git) and prints only "saved". Never read or print it. A developer at their own terminal runs `bridge key create --name "Server"` instead, which writes the key and, in a SvelteKit app with server code of its own, a new `BRIDGE_SESSION_SECRET` when `.env` has none (`--session` asks for it in any project).
+2. **If `.env` still has no `BRIDGE_SESSION_SECRET`** (the one-time code writes only the key): the app's own, at least 32 characters, separate from the app key. Make it and write it into `.env` in one step, without showing it:
 
    ```bash
    node -e "require('fs').appendFileSync('.env','BRIDGE_SESSION_SECRET='+require('crypto').randomBytes(32).toString('base64url')+'\n',{mode:0o600})"
    ```
 
-   Run it once. Production gets its own secret in the hosting's settings. Without it `bridgeHandle` refuses to start (never while SvelteKit builds).
+   Run it once; never replace an existing one (it would sign everyone out). Production gets its own secret in the hosting's settings. Without it `bridgeHandle` refuses to start (never while SvelteKit builds).
 3. **The session's sign-in return.** Register `<origin>/auth/session/callback`: `bridge app address add http://localhost:5173/auth/session/callback --use sign-in-return` (MCP: `add_redirect_uri`). Production adds its own the same way.
 
 `.env` then holds `PUBLIC_BRIDGE_ISSUER`, `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET`. One rules file for the browser and the server (on SvelteKit 3, which has no `$lib`, import it as `#lib/bridge.rules.js`):
@@ -164,12 +164,11 @@ export const load = bridgeBootstrap({ rules });
 ```
 
 ```ts
-// src/hooks.server.ts (SvelteKit 2): the issuer and the app key come from .env by themselves
-import { env } from '$env/dynamic/private';
+// src/hooks.server.ts: the issuer, the app key and the session secret come from .env by themselves
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
 import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ rules, session: { secret: [env.BRIDGE_SESSION_SECRET] } });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
 ```ts
@@ -177,7 +176,7 @@ export const handle = bridgeHandle({ rules, session: { secret: [env.BRIDGE_SESSI
 export const load = ({ locals }) => ({ session: locals.bridge.session });
 ```
 
-On SvelteKit 3, import `BRIDGE_SESSION_SECRET` from `$app/env/private`, and declare `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` in `src/env.ts` next to the issuer, each as `{ schema: (value) => value }` (read when the app starts, so a build needs no secret). No `app.d.ts` step: the package types `event.locals.bridge`.
+On SvelteKit 3, declare `BRIDGE_APP_KEY` and `BRIDGE_SESSION_SECRET` in `src/env.ts` next to the issuer, each as `{ schema: (value) => value }` (read when the app starts, so a build needs no secret). No `app.d.ts` step: the package types `event.locals.bridge`. `session: { secret: [newSecret, oldSecret] }` passes the secrets yourself, to rotate them. The rules file may also `export const defaultAccess = 'public'` (protect only the routes you mark `public: false`); pass it to both: `bridgeBootstrap({ rules, defaultAccess })` and `bridgeHandle({ rules, defaultAccess, session: true })`.
 
 Every page, server load, form action and API route (`+server.ts`) is then protected unless a rule makes it public, before the app's code runs. What a refused request gets:
 

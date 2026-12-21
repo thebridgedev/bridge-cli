@@ -114,11 +114,10 @@ export const rules = [
 
 ```ts
 // src/hooks.server.ts (the server session, as in `bridge guide svelte`)
-import { env } from '$env/dynamic/private';
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
 import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ rules, session: { secret: [env.BRIDGE_SESSION_SECRET] } });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
 An API route whose flag is off is refused `403` (`402` when the flag needs a plan the workspace isn't on) before it runs; a page goes to its `redirectTo`, else `403`. Inside a route, `require(event, { featureFlag: 'reports' })` gates one handler, and `flagsFor(event)` gives every result for the caller. The browser calls the endpoint with `bridgeFetch`, which carries the token. A front end only has no server of its own: its backend gates instead, such as NestJS with `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).

@@ -102,11 +102,10 @@ The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-
 
 ```ts
 // src/hooks.server.ts (the server session, as in `bridge guide svelte`): the issuer and BRIDGE_APP_KEY come from .env
-import { env } from '$env/dynamic/private';
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
 import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ rules, session: { secret: [env.BRIDGE_SESSION_SECRET] } });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
 ```ts
