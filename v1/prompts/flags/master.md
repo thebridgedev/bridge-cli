@@ -20,7 +20,6 @@ This master prompt orchestrates discovery and confirmation. The install commands
 | type | `boolean` (default) · `string` · `number` · `json` |
 | on value / off value | typed by the type |
 | rule | ordered branches of AND-ed conditions, the first match wins; a branch may give its value to a share of the people it matches (`--rollout`) |
-| public | a visitor who is not signed in may read it; every other flag gives a visitor its fallback |
 
 The rule's attributes are Bridge's: `privileges`, `user.role`, `user.id`, `user.email`, `tenant.id`, `tenant.plan`, `bridge:billing.plan`, `bridge:billing.trial`, `bridge:billing.subscription.status`, `bridge:billing.entitlement.<feature>`. `bridge guide decision feature-control` has their exact values.
 
@@ -61,7 +60,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 
 Track as you work:
 - **`[project-name]`**: folder name and/or `package.json` name for each project
-- **`[identity-source]`**: who the flags are worked out for: the signed-in person (Bridge sign-in), or visitors (public flags only)
+- **`[identity-source]`**: who the flags are worked out for: the signed-in person (Bridge sign-in), or visitors (flags whose rules don't depend on who is signed in)
 - **`[what-i-actually-did]`**: high-level outcomes
 - **`[what-i-changed]`**: every package installed, file modified, env var set, flag created
 - **`[footprint]`**: as you make each edit, note its file and its changes, whether the file is new, and whether you modified any of the developer's existing code
@@ -89,7 +88,7 @@ I found:
 Which should I wire flags into? (all / by number)
 ```
 
-Wait for confirmation. **Who are the flags for?** In 1.0 a flag is worked out for the signed-in person. A page visitors see before signing in can read only the flags the developer marks public (`bridge flag create <key> --public`); ask only when the feature is on a public page.
+Wait for confirmation. **Who are the flags for?** In 1.0 a flag is worked out for the signed-in person. A page visitors see before signing in can read only the flags whose rules don't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments); ask only when the feature is on a public page.
 
 ## Step 3 — Read the app
 
@@ -108,7 +107,7 @@ bridge guide flags --framework <svelte|nestjs|nextjs|react|angular|express|javas
 
 (`bridge guide <framework> feature-flags` is the same guide.) Never build on a framework's 0.x plugin.
 
-Each per-framework guide covers: the install (nothing more when the plugin is already there for sign-in), where flags start, the helpers above with runnable code, public flags for visitors, values other than on and off, and troubleshooting.
+Each per-framework guide covers: the install (nothing more when the plugin is already there for sign-in), where flags start, the helpers above with runnable code, flags for visitors, values other than on and off, and troubleshooting.
 
 **Which flag? Ask when the developer has not said.** A request like "We want to set up Feature flags in this app with The Bridge" names no flag. When the developer named none and the app has no flags of its own yet (`bridge flag list` shows only Bridge's standard `bridge-billing-manage`, `bridge-team-manage` and `bridge-app-active`, and the code reads no flag), offer two ways in, in these words, and wait for the answer:
 
@@ -121,14 +120,13 @@ When the developer already said what to switch, skip the question and go to "Cre
 
 ### The demo banner
 
-Create the flag, public and off:
+Create the flag, off:
 
 ```bash
-bridge flag create welcome-banner --description "Demo banner on the home page" \
-  --public   # so visitors who are not signed in can read it too
+bridge flag create welcome-banner --description "Demo banner on the home page"
 ```
 
-(MCP: `create_feature_flag` with `key: "welcome-banner"`, `state: "off"`, `public: true`.) A flag created with no rule starts off.
+(MCP: `create_feature_flag` with `key: "welcome-banner"`, `state: "off"`.) A flag created with no rule starts off.
 
 Put it at the top of the app's home page with the framework's flag component (the per-framework guide's "Gate markup"), and keep what is already on the page. The text is exactly "Welcome! The banner is on." while the flag is on and "The banner is off." while it is off.
 
@@ -166,7 +164,7 @@ Angular, the home component: add `FeatureFlag` from `@nebulr-group/bridge-angula
 <ng-template #bannerOff><p>The banner is off.</p></ng-template>
 ```
 
-NestJS and Express have no home page. When a frontend is wired too, the banner goes on the frontend only. A backend on its own gets a public `GET /banner` endpoint, the per-framework guide's "Public flags" example:
+NestJS and Express have no home page. When a frontend is wired too, the banner goes on the frontend only. A backend on its own gets a public `GET /banner` endpoint, the per-framework guide's "Flags on a public route" example:
 
 ```ts
 // NestJS: in an existing controller
@@ -212,7 +210,7 @@ bridge flag create analytics --when "bridge:billing.entitlement.analytics eq tru
 bridge flag create new-editor --when "tenant.id in <workspace id>" --rollout 25
 ```
 
-(MCP: `create_feature_flag` with the same rule.)
+(MCP: `create_feature_flag` with the same rule.) Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
 
 **Order:** frontend first, then backend.
 
