@@ -94,6 +94,7 @@ bridge app address list
 
 # 3. A key for your server, written to .env as BRIDGE_APP_KEY (.env.local for Next.js), never printed.
 #    For a key that goes straight into a secrets store: --no-file shows it once instead.
+#    A SvelteKit app with server code also gets BRIDGE_SESSION_SECRET when .env has none (--session: any project; --no-session: none).
 bridge key create --name "API server"
 
 # 4. Plans: prices, a trial, a per-unit usage price, features and limits.

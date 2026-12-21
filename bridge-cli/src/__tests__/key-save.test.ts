@@ -280,6 +280,38 @@ describe('bridge key create writes the key to the project (TBP-1363)', () => {
     expect((await create('--file', '.env.production.local')).data.envFile).toBe('.env.production.local');
   });
 
+  it('writes BRIDGE_SESSION_SECRET too for a SvelteKit app with server code, never shown, never replaced; --session and --no-session decide', async () => {
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@sveltejs/kit': '^2.0.0', '@nebulr-group/bridge-svelte': '1.0.0-alpha.48' } }));
+    mkdirSync(join(project, 'src'), { recursive: true });
+    writeFileSync(join(project, 'src', 'hooks.server.ts'), 'export const handle = undefined;\n');
+    const done = await create();
+    expect(done.errors).toEqual([]);
+    const written = /^BRIDGE_SESSION_SECRET=([A-Za-z0-9_-]{43})$/m.exec(envOf('.env'));
+    expect(written).not.toBeNull();
+    expect(done.output).not.toContain(written?.[1]);
+    expect(done.data).toMatchObject({ sessionSecret: 'written', variable: 'BRIDGE_APP_KEY' });
+    // A second key keeps the secret: replacing it would sign everyone out.
+    const again = await create('--replace');
+    expect(again.errors).toEqual([]);
+    expect(envOf('.env')).toContain(`BRIDGE_SESSION_SECRET=${written?.[1]}`);
+    expect(again.data).toMatchObject({ sessionSecret: 'kept' });
+    // --no-session: none; --session: one in any project.
+    writeFileSync(join(project, '.env'), '');
+    expect((await create('--no-session')).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    rmSync(join(project, 'src'), { recursive: true });
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    writeFileSync(join(project, '.env'), '');
+    expect((await create('--session')).errors).toEqual([]);
+    expect(envOf('.env')).toMatch(/^BRIDGE_SESSION_SECRET=[A-Za-z0-9_-]{43}$/m);
+    const before = keyRequests().length;
+    const refused = await create('--session', '--no-file');
+    expect(refused.error).toMatchObject({ code: 'invalid' });
+    expect(keyRequests().length).toBe(before);
+  });
+
   it('--no-file shows the key once and writes nothing', async () => {
     const shown = await create('--no-file');
     expect(shown.errors).toEqual([]);

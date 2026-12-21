@@ -21,6 +21,12 @@ import { APP_KEY_VAR } from './sveltekit-env.js';
  * - A key already in the file is never replaced without `--replace`.
  */
 
+/** The server session's secret, bridge-svelte's `bridgeHandle({ session: true })` reads it. */
+export const SESSION_SECRET_VAR = 'BRIDGE_SESSION_SECRET';
+
+/** A new session secret: 32 random bytes, base64url (43 characters, no `=`, `+` or `/` to quote in .env). */
+export const newSessionSecret = (): string => randomBytes(32).toString('base64url');
+
 /** What `bridge key save` writes, and what it found before the code is spent. */
 export interface SavePlan {
   readonly projectDir: string;
@@ -32,6 +38,8 @@ export interface SavePlan {
   readonly before: string;
   /** Whether the file sets BRIDGE_APP_KEY to something already. */
   readonly hasKey: boolean;
+  /** Whether the file sets BRIDGE_SESSION_SECRET to something already: never replaced. */
+  readonly hasSessionSecret: boolean;
 }
 
 /** The env file a project's framework reads: `.env.local` for Next.js, `.env` otherwise. */
@@ -125,15 +133,16 @@ export async function planSave(projectDir: string, given: string | undefined, un
       hint: `Stop tracking it first (git rm --cached ${shown}, then add it to .gitignore), or pass --file with a file git does not track.`,
     });
   }
-  return { projectDir, file, name: shown, before, hasKey: setsValue(before, APP_KEY_VAR) };
+  return { projectDir, file, name: shown, before, hasKey: setsValue(before, APP_KEY_VAR), hasSessionSecret: setsValue(before, SESSION_SECRET_VAR) };
 }
 
 /** Writes the key into the plan's file, 0600, keeping every other line; adds the file to .gitignore. Says what it did to .gitignore. */
-export async function writeKey(plan: SavePlan, key: string): Promise<{ gitignoreAdded: boolean }> {
+export async function writeKey(plan: SavePlan, key: string, more: readonly (readonly [string, string])[] = []): Promise<{ gitignoreAdded: boolean }> {
   // Ignored first, so the key is never in a file git would pick up, even for a moment.
   const gitignoreAdded = !(await ignoredByGit(plan.projectDir, plan.name));
   if (gitignoreAdded) await addToGitignore(plan.projectDir, plan.name);
-  const after = withEnvValue(plan.before, APP_KEY_VAR, key);
+  let after = withEnvValue(plan.before, APP_KEY_VAR, key);
+  for (const [name, value] of more) after = withEnvValue(after, name, value);
   const temp = join(dirname(plan.file), `.${basename(plan.file)}.${randomBytes(8).toString('hex')}.tmp`);
   const handle = await open(temp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   try {
