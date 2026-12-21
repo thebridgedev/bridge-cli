@@ -34,7 +34,7 @@ Plans, prices, trials and limits are the developer's product decisions: ask, the
 ```bash
 bridge metric set tickets --kind gauge --name Tickets     # a level: deleting one frees room
 bridge metric set exports --kind counter --name Exports   # happens; adds up each period
-bridge plan create free --name Free --no-trial --limit tickets=3 --limit exports=10
+bridge plan create free --name Free --price "0 USD/month" --limit tickets=3 --limit exports=10
 bridge plan create pro --name Pro --price "29 USD/month" --price "290 USD/year" --trial-days 14 --feature analytics --limit tickets=unlimited --limit exports=1000
 bridge plan limit set free tickets=5
 bridge plan feature add pro analytics
