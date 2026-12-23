@@ -1,8 +1,9 @@
 /**
  * `bridge check gates`. The fixtures are checks a coding agent wrote in a real
  * run: a `canManageTeam` built from role names and analytics behind
- * `<Entitled>`. The command must list both with the flag to use instead,
- * exit 1, and stay quiet on what is not a gate.
+ * `<Entitled>`. The command lists the plan-feature check with the flag to use
+ * instead and exits 1. Reading the role or privileges is no finding (TBP-1367):
+ * they are available to app code for display and the developer's own choices.
  */
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ describe('bridge check gates', () => {
     expect(check.commands.map((c) => c.name())).toContain('gates');
   });
 
-  it('finds a real run: a role list in a layout and <Entitled> on a page', () => {
+  it('finds a real run: <Entitled> on a page, and leaves the role list in the layout alone', () => {
     write(
       'src/routes/+layout.ts',
       "const canManageTeam = ['OWNER', 'ADMIN'].includes(profile?.role ?? '');\nexport const load = () => ({ canManageTeam });\n",
@@ -42,18 +43,14 @@ describe('bridge check gates', () => {
     const { scanned, findings } = checkGates(root);
     expect(scanned).toBe(2);
     expect(findings.map((f) => [f.file, f.line, f.kind])).toEqual([
-      ['src/routes/+layout.ts', 1, 'role'],
       ['src/routes/analytics/+page.svelte', 2, 'plan-feature'],
     ]);
-    expect(findings[0].instead).toMatch(/privileges contains/);
-    expect(findings[1].instead).toContain('bridge:billing.entitlement.analytics eq true');
+    expect(findings[0].instead).toContain('bridge:billing.entitlement.analytics eq true');
   });
 
   it.each([
-    ["{#if $profile.role === 'ADMIN'}", 'role'],
-    ["if (user.role !== 'OWNER') throw error(403);", 'role'],
     ["@RequireRole('ADMIN')", 'removed-api'],
-    ["if (claims.privileges?.includes('REPORTS_VIEW')) show();", 'privilege'],
+    ["bridge.protect({ role: 'ADMIN' })", 'removed-api'],
     ["{#if $entitlements.can('exports')}", 'plan-feature'],
     ["@RequireEntitlement('analytics')", 'plan-feature'],
     ["const pro = subscription.plan.key === 'pro';", 'plan-name'],
@@ -73,6 +70,15 @@ describe('bridge check gates', () => {
     '<span class="badge">{$profile.role}</span>',
     "// if (user.role === 'ADMIN') was the old way",
     "@RequirePrivilege('USER_READ')",
+    // TBP-1367: the role and privileges are available to app code.
+    "{#if $profile.role === 'ADMIN'}",
+    "if (user.role !== 'OWNER') throw error(403);",
+    "if (claims.privileges?.includes('reports:read')) show();",
+    '<span>{session.workspace.role}</span>',
+    "{#if session.workspace.privileges.includes('users:write')}",
+    "const canManageTeam = ['OWNER', 'ADMIN'].includes(session.workspace.role);",
+    "if (actor.privileges.includes('reports:read')) return report;",
+    "case 'ADMIN':",
   ])('leaves alone %s', (line) => {
     expect(codeGateFindings(line, 'x.ts')).toEqual([]);
   });
@@ -94,21 +100,24 @@ describe('bridge check gates', () => {
   });
 
   it('skips dependencies, build output and tests', () => {
-    write('node_modules/pkg/index.js', "if (user.role === 'ADMIN') x();");
-    write('.svelte-kit/output/a.js', "if (user.role === 'ADMIN') x();");
-    write('src/lib/a.test.ts', "expect(user.role === 'ADMIN').toBe(true);");
+    write('node_modules/pkg/index.js', "if (planKey === 'pro') x();");
+    write('.svelte-kit/output/a.js', "if (planKey === 'pro') x();");
+    write('src/lib/a.test.ts', "expect(planKey === 'pro').toBe(true);");
     write('src/lib/ok.ts', 'export const ok = 1;');
     expect(checkGates(root)).toEqual({ scanned: 1, findings: [] });
   });
 
   it('reports clean and dirty in words an agent acts on', () => {
     expect(formatGateReport(12, [])).toMatch(/12 files checked, no direct/);
-    write('src/a.ts', "if (user.role === 'ADMIN') x();");
+    write('src/a.ts', "if (planKey === 'pro') x();");
+    write('src/b.svelte', '<span>{session.workspace.role}</span>');
     const { scanned, findings } = checkGates(root);
     const report = formatGateReport(scanned, findings);
-    expect(report).toMatch(/^bridge check gates: 1 direct check in 1 files\./);
-    expect(report).toContain('src/a.ts:1  role check');
-    expect(report).toContain('instead: A flag ruled on the privilege');
+    expect(report).toMatch(/^bridge check gates: 1 direct check in 2 files\./);
+    expect(report).toContain('src/a.ts:1  plan-name check');
+    expect(report).toContain('instead: List the feature on the plans that sell it');
+    expect(report).toContain("Every gate is best made a feature flag: the flag's rule says why");
+    expect(report).toContain('On the page they are never a security check:\nthe server always checks again.');
     expect(report).toContain('bridge-gate-exception');
   });
 });

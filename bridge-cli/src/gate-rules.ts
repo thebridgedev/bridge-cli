@@ -1,14 +1,21 @@
 /**
- * The rule for app code: every gate in app code is a flag. Its rule says why (a privilege, a plan feature, a rollout); app
- * code never reads a role, a privilege list, the plan or a plan feature to
- * decide what someone may see or do. Numbers (plan limits) and permission on
- * one specific record are not gates.
+ * The rule for app code: every gate is best made a feature flag: the flag's
+ * rule says why (a privilege, a plan feature or a rollout), and the app's
+ * owner can change it in the dashboard without a code change. The
+ * signed-in person's role and privileges are also available to app code, for
+ * display and your own choices. On the page they are never a security check:
+ * the server always checks again. A plan feature stays behind a flag
+ * (`bridge:billing.entitlement.<feature>`); app code does not read the plan.
+ * Numbers (plan limits) and permission on one specific record are not gates.
  *
- * Two checks live here, from one list of what a direct check looks like:
- *   - `codeGateFindings`: `bridge check gates`, run by the agent as the last
- *     step of every integration, over the developer's own sources;
- *   - `docGateViolations`: the currency test over the guides we serve, so no
- *     guide teaches the thing the command then flags.
+ * Two checks live here:
+ *   - `codeGateFindings`: `bridge check gates` over the developer's own
+ *     sources. It lists direct plan and plan-feature checks and removed gate
+ *     APIs; reading the role or privileges (`session.workspace.role`,
+ *     `.privileges`, the server Actor's `role` / `privileges`) is no finding.
+ *   - `docGateViolations`: the currency test over the guides we serve. Guides
+ *     teach the flag as the gate, so this list is stricter than the command:
+ *     it also refuses role and privilege comparisons taught as a gate.
  *
  * bridge-svelte and bridge-nestjs carry a copy of the doc pattern list in
  * their own currency tests. This file is the source; keep them the same.
@@ -16,7 +23,7 @@
 
 // ── Code: what `bridge check gates` looks for ───────────────────────────────
 
-export type GateKind = 'role' | 'privilege' | 'plan-feature' | 'plan-name' | 'removed-api';
+export type GateKind = 'plan-feature' | 'plan-name' | 'removed-api';
 
 export type GateFinding = {
   file: string;
@@ -33,7 +40,8 @@ export const GATE_EXCEPTION_MARKER = 'bridge-gate-exception';
 const ROLE_INSTEAD =
   'A flag ruled on the privilege this role stands for (`bridge role list` shows which privileges each role holds), ' +
   'e.g. `privileges contains "users:write"`. Then `<FeatureFlag key="…">` or a route rule with `featureFlag` in SvelteKit, ' +
-  '`@RequireFeatureFlag(\'…\')` in NestJS, `bridge.protect({ featureFlag: \'…\' })` in Express. A role rule (`user.role eq "ADMIN"`) only when the developer means the role itself.';
+  '`@RequireFeatureFlag(\'…\')` in NestJS, `bridge.protect({ featureFlag: \'…\' })` in Express. A role rule (`user.role eq "ADMIN"`) only when the developer means the role itself. ' +
+  'The signed-in person\'s role and privileges are also available to app code, for display and your own choices; on the page they are never a security check: the server always checks again.';
 
 const PLAN_NAME_INSTEAD =
   'List the feature on the plans that sell it (`bridge plan feature add <plan> <feature>`) and gate with a flag ruled ' +
@@ -48,39 +56,20 @@ function planFeatureInstead(key: string | undefined): string {
   );
 }
 
-function privilegeInstead(key: string | undefined): string {
-  return (
-    `A flag ruled \`privileges contains "${key ?? '<PRIVILEGE>'}"\`, read with \`<FeatureFlag key>\` / a route rule ` +
-    '`featureFlag` (SvelteKit), `@RequireFeatureFlag` (NestJS) or `bridge.protect({ featureFlag })` (Express).'
-  );
-}
-
 type CodeCheck = {
   kind: GateKind;
   pattern: RegExp;
   instead: (match: RegExpExecArray) => string;
 };
 
-const firstLiteral = (s: string | undefined) => /['"`]([\w.:-]+)['"`]/.exec(s ?? '')?.[1];
 const leadingLiteral = (s: string | undefined) => /^\s*\{?\s*['"`]([\w.:-]+)['"`]/.exec(s ?? '')?.[1];
 
 export const CODE_CHECKS: CodeCheck[] = [
-  // Roles
-  { kind: 'role', pattern: /\.role\s*(?:===|!==|==|!=)|(?:===|!==|==|!=)\s*[\w$.?]*\.role\b/, instead: () => ROLE_INSTEAD },
-  { kind: 'role', pattern: /\brole\s*(?:===|!==|==|!=)\s*['"`]/i, instead: () => ROLE_INSTEAD },
-  { kind: 'role', pattern: /\.includes\(\s*[\w$.?]*\brole\b/i, instead: () => ROLE_INSTEAD },
-  { kind: 'role', pattern: /\bhasRole\s*\(/, instead: () => ROLE_INSTEAD },
-  { kind: 'role', pattern: /\bcase\s+['"`](?:OWNER|ADMIN|MEMBER)['"`]\s*:/, instead: () => ROLE_INSTEAD },
+  // The role and privileges are available to app code: reading them is no finding. Removed role APIs still are.
   {
     kind: 'removed-api',
     pattern: /@RequireRole\s*\(/,
     instead: () => `\`@RequireRole\` is gone. ${ROLE_INSTEAD}`,
-  },
-  // Privileges read in app code (`@RequirePrivilege` is an API-token scope, not a gate on a person)
-  {
-    kind: 'privilege',
-    pattern: /\bprivileges\s*\??\.\s*(?:includes|some|indexOf|has|find)\s*\(([^)]*)/,
-    instead: (m) => privilegeInstead(firstLiteral(m[1])),
   },
   // Plan features read directly. The key is named only when it is written as a literal.
   { kind: 'plan-feature', pattern: /<Entitled\b[^>]*?\bto=(.*)/, instead: (m) => planFeatureInstead(leadingLiteral(m[1])) },

@@ -1,9 +1,10 @@
-// `bridge check gates`: the last step of every integration.
+// `bridge check gates`.
 //
-// Every gate in app code is a flag. This command lists each direct role,
-// privilege, plan or plan-feature check in the project with the flag to use
-// instead, and exits 1 while any is left, so "done" is something a coding
-// agent can verify rather than assert.
+// Every gate is best made a feature flag. This command lists each direct plan
+// or plan-feature check and each removed gate API in the project with the flag
+// to use instead, and exits 1 while any is left. Reading the signed-in person's
+// role or privileges is no finding: they are available to app code for display
+// and the developer's own choices; the server always checks again.
 //
 // Local and read-only: it reads the developer's sources and calls nothing.
 
@@ -74,8 +75,6 @@ export function formatMcpReport(scanned: number, findings: McpFinding[]): string
 }
 
 const KIND_LABEL: Record<GateFinding['kind'], string> = {
-  role: 'role check',
-  privilege: 'privilege check',
   'plan-feature': 'plan-feature check',
   'plan-name': 'plan-name check',
   'removed-api': 'removed API',
@@ -83,12 +82,15 @@ const KIND_LABEL: Record<GateFinding['kind'], string> = {
 
 export function formatGateReport(scanned: number, findings: GateFinding[]): string {
   if (findings.length === 0) {
-    return `bridge check gates: ${scanned} files checked, no direct role, privilege, plan or plan-feature checks. Every gate goes through a flag.\n`;
+    return `bridge check gates: ${scanned} files checked, no direct plan or plan-feature checks and no removed gate APIs.\n`;
   }
   const lines = [
     `bridge check gates: ${findings.length} direct check${findings.length === 1 ? '' : 's'} in ${scanned} files.`,
     '',
-    'Every gate in app code is a flag: its rule says why (a privilege, a plan feature, a rollout).',
+    "Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout),",
+    'and the app\'s owner can change it in the dashboard without a code change. The signed-in person\'s role and privileges',
+    'are also available to app code, for display and your own choices. On the page they are never a security check:',
+    'the server always checks again.',
     'Replace each check below, then run this again until it is clean. The flag rules themselves are set with',
     '`bridge flag rule add`; read the app\'s roles first with `bridge role list`.',
     '',
@@ -113,7 +115,7 @@ export function registerCheckCommands(program: Command, deps: Deps): void {
   check
     .command('gates')
     .description(
-      'List every direct role, privilege, plan or plan-feature check in the project, with the flag to use instead. Exits 1 while any is left.',
+      'List every direct plan or plan-feature check and removed gate API in the project, with the flag to use instead. Reading the role or privileges is fine. Exits 1 while any is left.',
     )
     .option('--cwd <path>', 'Project directory (defaults to current)', process.cwd())
     .option('--json', 'Print the findings as JSON')

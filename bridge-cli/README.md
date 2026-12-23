@@ -152,7 +152,7 @@ bridge flag create team-admin --when "privileges contains users:write"
 | `setup communication` · `setup status` · `info app` · `info flags` | The email sender; the readiness checklist; read the app's configuration |
 | `doctor` · `event auth-attempts` · `flag eval` · `flag init` | Check a project against the app; one person's sign-ins; what a flag gives someone; set a project up for flags |
 | `guide` | The integration guides, read live from Bridge's public guides (see Guides) |
-| `check gates` | Lists every direct role, privilege or plan check in your project, with the flag to use instead |
+| `check gates` | Lists every direct plan or plan-feature check in your project, with the flag to use instead (reading the role or privileges is fine) |
 | `check mcp` | Lists an MCP endpoint in your project that has no Bridge guard in MCP mode |
 | `update` | Updates the CLI on the line you use (alpha or stable) with the package manager that installed it; through npx or as a project dependency it prints the command to run. Without a terminal it prints the command, or runs it with `--yes` |
 
