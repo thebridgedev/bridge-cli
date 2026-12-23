@@ -80,7 +80,7 @@ const reports = useFlag('reports');          // reports.value, reports.reason
 const theme = useFlag('theme', 'light');     // a string flag, with its fallback
 ```
 
-Outside a component, `flag(key, fallback)` is the same as a store (`subscribe`). `flags` is the store of every result and `flagsStatus` says whether they have loaded (`useStore(flagsStatus)`; for a loading state only, never to work around a gate). Values a rule may read that the page knows, such as a country, go in `hints={{ country: 'SE' }}` on `<BridgeBootstrap>`; who the person is always comes from their token, never from a hint.
+Outside a component, `flag(key, fallback)` is the same as a store (`subscribe`). `flags` is the store of every result and `flagsStatus` says whether they have loaded (`useStore(flagsStatus)`; for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from `<BridgeBootstrap hints={async ({ workspace }) => ...}>` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch; fixed values work too and go with the first load). A route whose data needs protecting is decided by your server's API with its own hints (`bridge.flags.forRequest(request, hints)` in auth-core's server). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
 
 ## On your server
 
@@ -127,7 +127,7 @@ The facts a rule may read, from the token and Billing:
 | `bridge:billing.entitlement.<feature>` | the workspace's plan includes the feature: `eq true` |
 | `user.email` (`bridge:email`), `user.id` (`bridge:user`) | named people |
 | `tenant.id` (`bridge:workspace`) | named workspaces |
-| your hints | values the page passes in `hints` |
+| your hints | values from `<BridgeBootstrap hints>`, or a page's `setHints` |
 
 - **A feature a plan sells**: list it on the plan (CLI `bridge plan feature add <plan> <feature>`, MCP `add_plan_feature`) and rule the flag `bridge:billing.entitlement.<feature> eq true`. The rule never names a plan, so changing what a plan sells is one edit on the plan.
 - **Who someone is**: a privilege rule (`privileges contains reports:read`). Read the app's real roles and privileges first (CLI `bridge role list`, `bridge privilege list`; MCP `list_roles`, `list_privileges`). A role rule is for when the developer means the role itself.
