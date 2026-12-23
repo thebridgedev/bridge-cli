@@ -14,7 +14,7 @@ Features should be controlled with feature flags. A flag can switch a route, an 
 - **How much do they get? A plan limit.** Numbers are not flags: see the **payments** guide.
 - **May they change this one record? The app's own code.** Only the app knows who owns what.
 
-**Every gate in app code is a flag.** App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 ## Start from what is there
 
