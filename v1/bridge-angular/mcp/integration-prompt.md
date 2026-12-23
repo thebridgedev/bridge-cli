@@ -22,7 +22,7 @@ Use the project's package manager (`pnpm add`, `yarn add`, `bun add` with the sa
 
 ## 2. The issuer, and the app's addresses
 
-Over MCP: `use_app` (or `create_app`), then `get_environment_info` gives the `issuer`. From a terminal, with CLI 1.0 (`npm i -g @nebulr-group/bridge-cli@alpha`, then `bridge auth login` and `bridge app use <id>`): `bridge app get` shows it.
+Over MCP: `list_apps` and `use_app`, or `create_app`, then `get_environment_info` gives the `issuer`. From a terminal, with CLI 1.0 (`npm i -g @nebulr-group/bridge-cli@alpha`, then `bridge auth login` and choosing the app (`bridge app list`, then `bridge app use <id>` for one the developer has, or `bridge app create --name "<name>"` for a new one, which it chooses)): `bridge app get` shows it.
 
 Then the app's addresses. Use the real dev port (`ng serve` uses `4200`):
 
