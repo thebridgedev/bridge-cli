@@ -82,7 +82,7 @@ bridge flag get reports
 bridge flag eval reports --context '{"privileges":["reports:read"]}'
 ```
 
-Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
 
 Who should get a feature (everyone, a share, a plan, named workspaces) is the developer's decision: ask before writing the rule. Rules read the caller as Bridge knows them (`privileges`, `user.*`, `tenant.*`) and the workspace's billing (`bridge:billing.entitlement.<feature>`, `bridge:billing.quota.<metric>.limit`, `.used`, `.remaining`). Never send a fact the caller supplied as if it were true.
 

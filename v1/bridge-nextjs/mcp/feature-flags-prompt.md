@@ -1,6 +1,6 @@
 # Bridge Next.js — Feature Flags (bridge-nextjs 1.0)
 
-You are adding **feature flags** to a Next.js app (App Router) that uses `@nebulr-group/bridge-nextjs` 1.0. The goal: a page, a link, a button, a route handler or a value is controlled by a switch in Bridge, changed without a redeploy. If Bridge is not set up in the project yet, do `bridge guide nextjs` (MCP: `get_integration_guide topic=integration framework=nextjs`) first; flags need nothing beyond that setup.
+You are adding **feature flags** to a Next.js app (App Router) that uses `@nebulr-group/bridge-nextjs` 1.0. The goal: a page, a link, a button, a route handler or a value is controlled by a switch in Bridge, changed without a redeploy. If Bridge is not set up in the project yet, do steps 1 to 3 of `bridge guide nextjs` first (MCP: `get_integration_guide topic=integration framework=nextjs`): the install, the three settings and the five files. Flags run on exactly that: `<BridgeBootstrap>` loads them in the browser, and the proxy and `instrumentation.ts` give the server its flags, a signed-out visitor's too. Nothing after step 3 (signing out, your own route handlers, the look) is needed for flags. When the developer asked for flags only, every page that was open before stays open: give each a `public: true` rule, so adding flags puts no page behind sign-in.
 
 ## The one rule for app code
 
@@ -38,7 +38,7 @@ export const rules = [
 
 - The first rule whose `match` fits decides. `match` is a path string; `*` stands for any run of characters. Keep it a string, never a `RegExp` (the layout is a server component, and the proxy reads the same array).
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: `auth.afterSignIn` when signed in, else sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A signed-out visitor reads a flag only when its rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A signed-out visitor reads a flag only when its rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). So don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
 - In the browser the guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 

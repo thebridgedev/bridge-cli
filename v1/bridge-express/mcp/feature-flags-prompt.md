@@ -96,7 +96,7 @@ bridge flag create new-editor --when "privileges contains notes:write" --rollout
 bridge flag create reports-page-size --type number --on-value 50 --off-value 20
 ```
 
-Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
 
 Rules read the caller as Bridge knows them (`privileges`, `user.*`, `tenant.*`) and the workspace's billing (`bridge:billing.entitlement.<feature>`, `bridge:billing.quota.<metric>.limit`, `.used`, `.remaining`). A feature a plan sells is listed on the plan (`bridge plan feature add <plan> <feature>`, MCP `add_plan_feature`) and the flag's rule names `bridge:billing.entitlement.<feature> eq true`, never a plan. Read the app's real roles and privileges before writing a privilege rule (`bridge role list`, `bridge privilege list`; MCP `list_roles`, `list_privileges`). Never pass a fact the caller supplied as if it were true.
 

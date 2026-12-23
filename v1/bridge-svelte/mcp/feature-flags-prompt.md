@@ -43,7 +43,7 @@ export const load = bridgeBootstrap({
 
 - The first rule whose `match` fits decides. `match` is an exact path, a path with `*`, or a `RegExp`.
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: `auth.afterSignIn` when signed in, else sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A signed-out visitor reads a flag only when its rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A signed-out visitor reads a flag only when its rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). So don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
 - The guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 
