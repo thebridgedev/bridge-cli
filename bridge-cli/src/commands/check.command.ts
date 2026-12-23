@@ -4,7 +4,8 @@
 // or plan-feature check and each removed gate API in the project with the flag
 // to use instead, and exits 1 while any is left. Reading the signed-in person's
 // role or privileges is no finding: they are available to app code for display
-// and the developer's own choices; the server always checks again.
+// and the developer's own choices; on the page they are never a security check:
+// your server must check again (with a flag or the server Actor's privileges).
 //
 // Local and read-only: it reads the developer's sources and calls nothing.
 
@@ -90,7 +91,7 @@ export function formatGateReport(scanned: number, findings: GateFinding[]): stri
     "Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout),",
     'and the app\'s owner can change it in the dashboard without a code change. The signed-in person\'s role and privileges',
     'are also available to app code, for display and your own choices. On the page they are never a security check:',
-    'the server always checks again.',
+    "your server must check again (with a flag or the server Actor's privileges).",
     'Replace each check below, then run this again until it is clean. The flag rules themselves are set with',
     '`bridge flag rule add`; read the app\'s roles first with `bridge role list`.',
     '',

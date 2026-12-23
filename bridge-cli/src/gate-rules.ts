@@ -4,7 +4,8 @@
  * owner can change it in the dashboard without a code change. The
  * signed-in person's role and privileges are also available to app code, for
  * display and your own choices. On the page they are never a security check:
- * the server always checks again. A plan feature stays behind a flag
+ * your server must check again (with a flag or the server Actor's
+ * privileges). A plan feature stays behind a flag
  * (`bridge:billing.entitlement.<feature>`); app code does not read the plan.
  * Numbers (plan limits) and permission on one specific record are not gates.
  *
@@ -41,7 +42,7 @@ const ROLE_INSTEAD =
   'A flag ruled on the privilege this role stands for (`bridge role list` shows which privileges each role holds), ' +
   'e.g. `privileges contains "users:write"`. Then `<FeatureFlag key="…">` or a route rule with `featureFlag` in SvelteKit, ' +
   '`@RequireFeatureFlag(\'…\')` in NestJS, `bridge.protect({ featureFlag: \'…\' })` in Express. A role rule (`user.role eq "ADMIN"`) only when the developer means the role itself. ' +
-  'The signed-in person\'s role and privileges are also available to app code, for display and your own choices; on the page they are never a security check: the server always checks again.';
+  'The signed-in person\'s role and privileges are also available to app code, for display and your own choices; on the page they are never a security check: your server must check again (with a flag or the server Actor\'s privileges).';
 
 const PLAN_NAME_INSTEAD =
   'List the feature on the plans that sell it (`bridge plan feature add <plan> <feature>`) and gate with a flag ruled ' +
