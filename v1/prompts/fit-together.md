@@ -4,7 +4,7 @@ Read this before any decision guide that touches who gets what. Every other guid
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag:** the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, whose rule names a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. A plan feature stays behind a flag; app code does not read the plan or a plan feature.
 
 Two things are not gates and are not flags: **numbers** are plan limits (held on the server with `@RequireQuota`, shown in the browser with `<QuotaGate>`), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -39,7 +39,7 @@ The flag's rule never names plans. It points at `bridge:billing.entitlement.<fea
 
 ## Access by who someone is
 
-Control it with a flag rule, never with a role check written into the app's code.
+Control it with a flag rule. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 - **Prefer a privilege rule** (`privileges contains "reports:read"`) over a role rule (`user.role eq "ADMIN"`). A privilege rule keeps working when roles are renamed or reshuffled. `contains` on `privileges` means the person holds exactly that key: `reports:read` does not match `reports:read-all`.
 - **Privileges are named `resource:action`.** The built-in ones include `app:use`, `users:read`, `users:write`, `workspace:read`, `workspace:write`, `billing:read` and `billing:manage`; `bridge privilege list` shows the app's own.
@@ -77,7 +77,7 @@ No upgrade dialog opens by itself. It opens when someone opens a gated route, cl
 2. `bridge role list` (MCP: `list_roles`) first. Then a flag with a privilege rule, e.g. `bridge flag create workspace-settings --when "privileges contains workspace:write"`, and a route rule on `/settings/*`.
 3. `bridge plan limit set pro exports=100` (MCP: `set_plan_quota`) and `@RequireQuota('exports')` on the export handler.
 
-The code reads only flags; no line reads a role, a privilege, the plan or a plan feature directly.
+Every gate in the code is a flag. No line reads the plan or a plan feature directly; the role and privileges are read only for display or the developer's own choices.
 
 ## Exceptions
 
