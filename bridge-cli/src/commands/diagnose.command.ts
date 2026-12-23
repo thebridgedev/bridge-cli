@@ -1,47 +1,32 @@
 import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { Command } from 'commander';
 import { apps, type App } from '../api/apps.js';
 import { listEvents } from '../api/settings.js';
 import { CliError } from '../core/errors.js';
-import { action, type Deps } from './context.js';
+import { DETECT_ORDER, detectFramework, fillAddresses, whenText, GUIDE_FRAMEWORKS, isGuideFramework, npmNameOf, olderThan, type GuideFramework, type LinePick } from '../core/guide-lines.js';
+import { action, type Context, type Deps } from './context.js';
+import { lineFor, type ProjectOptions } from './guide.command.js';
 import { sinceOf } from './settings.command.js';
 
 /**
  * `bridge doctor` (also `diagnose`): checks a project's Bridge settings against the real app and lists every difference
- * with its fix, from env files it reads here: a wrong app or issuer, a server of another Bridge, a callback that is not a
- * sign-in return, an origin that is not allowed, a secret in a browser bundle. Names are checked, and values only where
- * they are addresses and ids; a secret's value is never printed. `event auth-attempts` lists one person's sign-ins and
- * why each failure failed.
+ * with its fix, from env files it reads here. What the project's package reads comes from the guides, as `bridge guide`
+ * reads them: the line of the installed version (else the one npm's `alpha` tag points to) and that line's about.json,
+ * with its settings and the app addresses it uses. A package of the 0.x line, a missing setting, another app's issuer,
+ * a 0.x setting left over, an address the app has not registered and a secret in a browser bundle are each named with
+ * the fix. Names are checked, and values only where they are addresses; a secret's value is never printed.
+ * `event auth-attempts` lists one person's sign-ins and why each failure failed.
  */
 
-const ISSUER_VARS = ['PUBLIC_BRIDGE_ISSUER', 'VITE_BRIDGE_ISSUER', 'NEXT_PUBLIC_BRIDGE_ISSUER', 'BRIDGE_ISSUER'] as const;
-const APP_ID_VARS = ['VITE_BRIDGE_APP_ID', 'NEXT_PUBLIC_BRIDGE_APP_ID', 'REACT_APP_BRIDGE_APP_ID', 'BRIDGE_APP_ID'] as const;
-const BASE_URL_VARS = ['VITE_BRIDGE_API_BASE_URL', 'NEXT_PUBLIC_BRIDGE_API_BASE_URL', 'BRIDGE_API_BASE_URL', 'BRIDGE_BASE_URL'] as const;
-const CALLBACK_VARS = ['VITE_BRIDGE_CALLBACK_URL', 'REACT_APP_BRIDGE_CALLBACK_URL', 'PUBLIC_BRIDGE_CALLBACK_URL'] as const;
 const PUBLIC_PREFIXES = ['VITE_', 'NEXT_PUBLIC_', 'REACT_APP_', 'PUBLIC_', 'NUXT_PUBLIC_', 'EXPO_PUBLIC_'];
 const DEFAULT_ENV_FILES = ['.env', '.env.local', '.env.development', '.env.development.local'];
-const FRAMEWORKS = ['svelte', 'react', 'nextjs', 'angular', 'nestjs', 'express'] as const;
-type Framework = (typeof FRAMEWORKS)[number];
-const REQUIRED: Readonly<Record<Framework, readonly (readonly string[])[]>> = {
-  svelte: [ISSUER_VARS.slice(0, 2)],
-  react: [ISSUER_VARS.slice(1, 2)],
-  nextjs: [ISSUER_VARS.slice(2, 3)],
-  angular: [],
-  nestjs: [['BRIDGE_ISSUER']],
-  express: [['BRIDGE_ISSUER']],
-};
+/** The 0.x line's settings (an app id, an API base URL, a callback URL): no 1.x package reads them. */
+const OLD_LINE_SETTING = /^(?:VITE_|NEXT_PUBLIC_|REACT_APP_|PUBLIC_)?BRIDGE_(?:APP_ID|API_BASE_URL|CALLBACK_URL)$/;
+const INFER_ORDER = DETECT_ORDER;
 
-const isSecretName = (name: string) => /API_KEY|SECRET|TOKEN|PASSWORD/i.test(name);
+const isSecretName = (name: string) => /API_KEY|APP_KEY|SECRET|TOKEN|PASSWORD/i.test(name);
 const trimSlash = (value: string) => value.trim().replace(/\/+$/, '');
-const originOf = (url: string): string | undefined => {
-  try {
-    const origin = new URL(url).origin;
-    return origin === 'null' ? undefined : origin;
-  } catch {
-    return undefined;
-  }
-};
 
 /** An env file's `NAME=value` lines, comments and blanks left out, quotes taken off. Later files win. */
 export function parseEnv(text: string): Record<string, string> {
@@ -83,72 +68,111 @@ interface Difference {
   readonly fix: string;
 }
 
-/** The framework, from the variable names, or from the project's package.json dependencies. */
-function inferFramework(names: readonly string[], dependencies: readonly string[]): Framework | undefined {
-  for (const framework of FRAMEWORKS) if (dependencies.some((each) => each.endsWith(`bridge-${framework}`))) return framework;
-  if (names.some((name) => name.startsWith('NEXT_PUBLIC_'))) return 'nextjs';
-  if (names.some((name) => name.startsWith('VITE_') || name.startsWith('PUBLIC_'))) return 'svelte';
-  if (names.includes('BRIDGE_APP_ID') || names.includes('BRIDGE_ISSUER')) return 'nestjs';
-  return undefined;
-}
+/** Which list of the app's addresses an address use of a line is checked against; other uses are shown, not checked. */
+const ADDRESS_USES: Readonly<Record<string, { readonly use: string; readonly code: string }>> = {
+  origin: { use: 'browser-origin', code: 'ORIGIN_NOT_ALLOWED' },
+  signInReturn: { use: 'sign-in-return', code: 'CALLBACK_NOT_REGISTERED' },
+  emailLinks: { use: 'email-links', code: 'ADDRESS_NOT_REGISTERED' },
+  defaultReturn: { use: 'default-return', code: 'DEFAULT_RETURN_DIFFERS' },
+};
 
-/** The checks, as data: the app, the variables read, the server the CLI reached. Pure. */
-export function diagnose(app: App, env: Readonly<Record<string, string>>, framework: Framework | undefined, server: string): { ok: boolean; differences: Difference[] } {
+/** The checks, as data: the app, the variables read, the package's line (null when unknown), the project's address. Pure. */
+export function diagnose(app: App, env: Readonly<Record<string, string>>, pick: LinePick | null, appUrl: string | null = null): { ok: boolean; differences: Difference[]; notes: string[] } {
   const has = (name: string) => (env[name] ?? '').trim() !== '';
   const value = (name: string) => (env[name] ?? '').trim();
   const differences: Difference[] = [];
+  const notes: string[] = [];
   const addresses = app.addresses ?? [];
-  const returns = addresses.filter((each) => each.uses.includes('sign-in-return')).map((each) => each.url);
-  const origins = addresses.filter((each) => each.uses.includes('browser-origin')).map((each) => each.url);
+  const listed = (use: string) => addresses.filter((each) => each.uses.includes(use as never)).map((each) => each.url);
+  const returns = listed('sign-in-return');
   const issuer = typeof app.trust?.issuer === 'string' ? trimSlash(app.trust.issuer) : undefined;
 
   for (const name of Object.keys(env)) {
     if (isSecretName(name) && PUBLIC_PREFIXES.some((prefix) => name.startsWith(prefix))) {
-      differences.push({ code: 'SECRET_IN_PUBLIC_VAR', severity: 'error', variable: name, message: `${name} is compiled into the browser bundle, so anyone can read the secret it holds.`, fix: `Rename it to a server-only variable, read it only in server code, and rotate the key it exposed: \`bridge key revoke <id>\` then \`bridge key create\`.` });
+      differences.push({ code: 'SECRET_IN_PUBLIC_VAR', severity: 'error', variable: name, message: `${name} is compiled into the browser bundle, so anyone can read the secret it holds.`, fix: `Rename it to a server-only variable, read it only in server code, and rotate the key it exposed: \`bridge key revoke <id>\` then \`bridge key code\`.` });
     }
   }
-  for (const name of ISSUER_VARS.filter(has)) {
-    const found = trimSlash(value(name));
-    if (issuer !== undefined && found !== issuer) {
-      differences.push({ code: 'ISSUER_MISMATCH', severity: 'error', variable: name, found, expected: issuer, message: `${name} is ${found}, but this app's issuer is ${issuer}. Sign-ins would go to another app or another Bridge.`, fix: `Set ${name}=${issuer}, or run \`bridge app setup\`, which writes it. If the project is meant to use another app, run this check against that app (\`--app <id>\`).` });
-    }
+  const about = pick?.about ?? null;
+  // A sign-in return is asked for only when the package's about.json lists one (signInReturn, or a defaultReturn, which
+  // must be one): a backend-only package lists none. Listed only `when` something applies, its absence is a note.
+  // Without an about.json the package is unknown, and every app that signs people in needs one.
+  const needOf = (uses: readonly string[]): { when?: readonly string[] } | null => {
+    if (about === null) return {};
+    const listed = uses.map((use) => about.addresses[use]).filter((each): each is NonNullable<typeof each> => each !== undefined);
+    if (listed.length === 0) return null;
+    if (listed.some((each) => each.when === undefined)) return {};
+    return { when: [...new Set(listed.flatMap((each) => each.when ?? []))] };
+  };
+  const returnNeed = needOf(['signInReturn', 'defaultReturn']);
+  const defaultNeed = needOf(['defaultReturn']);
+  const pkg = pick?.package ?? 'the package';
+  if (returnNeed !== null && returns.length === 0) {
+    const fix = "Add your project's callback with `bridge app address add <url> --use sign-in-return`.";
+    if (returnNeed.when !== undefined) notes.push(`The app has no sign-in return address; for ${pkg} it is only ${whenText(returnNeed.when)}. If the project does that: ${fix}`);
+    else differences.push({ code: 'NO_CALLBACK_URI', severity: 'error', message: 'The app has no sign-in return address, so every sign-in that returns to the app is refused.', fix });
+  } else if (returnNeed !== null && defaultNeed !== null && (app.defaultReturn === null || app.defaultReturn === undefined)) {
+    const fix = 'Choose one: `bridge app default-return <url>`.';
+    if (defaultNeed.when !== undefined) notes.push(`The app has no default sign-in return; for ${pkg} it is only ${whenText(defaultNeed.when)}. If the project does that: ${fix}`);
+    else differences.push({ code: 'NO_DEFAULT_CALLBACK', severity: 'warning', message: 'The app has no default sign-in return, so a sign-in that names none has nowhere to return to.', fix });
   }
-  for (const name of APP_ID_VARS.filter(has)) {
-    if (value(name) !== app.id) {
-      differences.push({ code: 'APP_ID_MISMATCH', severity: 'error', variable: name, found: value(name), expected: app.id, message: `${name} names app ${value(name)}, but this check is running against app ${app.id} (${app.name}).`, fix: `Set ${name}=${app.id}, or run this check against that app (\`--app ${value(name)}\`).` });
-    }
-  }
-  for (const name of BASE_URL_VARS.filter(has)) {
-    if (trimSlash(value(name)) !== server) {
-      differences.push({ code: 'BASE_URL_MISMATCH', severity: 'error', variable: name, found: trimSlash(value(name)), expected: server, message: `${name} points at ${trimSlash(value(name))}, but this app lives on the Bridge at ${server}. Sign-ins would go to a different Bridge, where this app does not exist or has other settings.`, fix: `Set ${name}=${server}.` });
-    }
-  }
-  for (const name of CALLBACK_VARS.filter(has)) {
-    const callback = value(name);
-    if (!returns.includes(callback)) {
-      differences.push({ code: 'CALLBACK_NOT_REGISTERED', severity: 'error', variable: name, found: callback, message: `${name} is ${callback}, which is not one of the app's sign-in returns, so the sign-in redirect is refused.`, fix: `Register it: \`bridge app address add ${callback} --use sign-in-return\`.` });
-    }
-    const origin = originOf(callback);
-    if (origin !== undefined && !originAllowed(origins, origin)) {
-      differences.push({ code: 'ORIGIN_NOT_ALLOWED', severity: 'error', variable: name, found: origin, message: `The callback's origin ${origin} is not one of the app's browser origins, so calls from the app's pages are refused.`, fix: `Add it: \`bridge app address add ${origin} --use browser-origin\`.` });
-    }
-  }
-  if (returns.length === 0) {
-    differences.push({ code: 'NO_CALLBACK_URI', severity: 'error', message: 'The app has no sign-in return address, so every sign-in that returns to the app is refused.', fix: "Add your project's callback with `bridge app address add <url> --use sign-in-return`." });
-  } else if (app.defaultReturn === null || app.defaultReturn === undefined) {
-    differences.push({ code: 'NO_DEFAULT_CALLBACK', severity: 'warning', message: 'The app has no default sign-in return, so a sign-in that names none has nowhere to return to.', fix: 'Choose one: `bridge app default-return <url>`.' });
-  }
-  if (framework !== undefined) {
-    for (const alternatives of REQUIRED[framework]) {
-      if (!alternatives.some(has) && !APP_ID_VARS.some(has)) {
-        differences.push({ code: 'MISSING_VAR', severity: 'error', variable: alternatives[0] as string, ...(issuer === undefined ? {} : { expected: issuer }), message: `${framework} projects read ${alternatives.join(' or ')}, and it is not set.`, fix: `Set ${alternatives[0] as string}${issuer === undefined ? '' : `=${issuer}`}, or run \`bridge app setup\`.` });
+  if (pick !== null && about !== null) {
+    const own = new Set(about.settings.map((setting) => setting.name));
+    for (const setting of about.settings) {
+      if (setting.file !== undefined && !/(^|\/)\.env/.test(setting.file)) {
+        notes.push(`${setting.name} is set in ${setting.file}, not an env file, so it was not checked.`);
+        continue;
+      }
+      if (!has(setting.name)) {
+        // An optional or conditional setting that is missing is never an error.
+        if (setting.optional || setting.when !== undefined) {
+          notes.push(`${setting.name} is not set; it is ${setting.optional ? 'optional' : `only ${whenText(setting.when ?? [])}`}.`);
+          continue;
+        }
+        const fix =
+          setting.value === 'issuer'
+            ? `Set ${setting.name}${issuer === undefined ? " to the app's issuer" : `=${issuer}`}, or run \`bridge app setup\`, which writes it.`
+            : setting.value === 'key-save'
+              ? `Run \`bridge key code\` and the command it gives in the project's folder: it writes ${setting.name} into the env file without printing the key.`
+              : setting.value === 'generate'
+                ? `Generate a random secret locally and write it straight into the env file as ${setting.name}.`
+                : setting.value === 'developer'
+                  ? `Copy ${setting.name} from the Bridge dashboard into the env file (the package's guide says where it is shown).`
+                  : `Set ${setting.name} as the package's guide says (\`bridge guide ${pick.framework}\`).`;
+        differences.push({ code: 'MISSING_VAR', severity: 'error', variable: setting.name, ...(setting.value === 'issuer' && issuer !== undefined ? { expected: issuer } : {}), message: `${pick.package} (line ${String(pick.line)}) reads ${setting.name}, and it is not set.`, fix });
+      } else if (setting.value === 'issuer' && issuer !== undefined && trimSlash(value(setting.name)) !== issuer) {
+        differences.push({ code: 'ISSUER_MISMATCH', severity: 'error', variable: setting.name, found: trimSlash(value(setting.name)), expected: issuer, message: `${setting.name} is ${trimSlash(value(setting.name))}, but this app's issuer is ${issuer}. Sign-ins would go to another app or another Bridge.`, fix: `Set ${setting.name}=${issuer}, or run \`bridge app setup\`, which writes it. If the project is meant to use another app, run this check against that app (\`--app <id>\`).` });
       }
     }
+    const leftover = Object.keys(env).filter((name) => has(name) && OLD_LINE_SETTING.test(name) && !own.has(name));
+    if (leftover.length > 0) {
+      differences.push({ code: 'OLD_PLUGIN_SETTINGS', severity: 'warning', variable: leftover[0] as string, message: `${leftover.join(', ')} ${leftover.length === 1 ? 'is a setting' : 'are settings'} of the 0.x line, which talks to the old Bridge. ${pick.package} line ${String(pick.line)} reads ${[...own].join(', ') || 'none of them'}.`, fix: `Remove ${leftover.join(', ')}.` });
+    }
+    for (const [topic, needs] of Object.entries(about.minVersion)) {
+      if (pick.installed !== null && olderThan(pick.installed, needs)) {
+        differences.push({ code: 'PACKAGE_TOO_OLD_FOR_GUIDE', severity: 'warning', variable: pick.package, found: pick.installed, expected: needs, message: `The ${topic} guide for ${pick.package} needs ${needs} or later.`, fix: `Install ${pick.package}@${pick.tag} before following the ${topic} guide.` });
+      }
+    }
+    if (appUrl === null && Object.keys(about.addresses).length > 0) notes.push("Pass --url (the project's own address) to check the app addresses the package uses.");
+    for (const [use, { url, when }] of Object.entries(fillAddresses(about.addresses, appUrl))) {
+      const kind = ADDRESS_USES[use];
+      if (appUrl === null || kind === undefined || url.includes('{appUrl}')) continue;
+      const registered = kind.use === 'browser-origin' ? originAllowed(listed('browser-origin'), url) : kind.use === 'default-return' ? trimSlash(app.defaultReturn ?? '') === trimSlash(url) : listed(kind.use).map(trimSlash).includes(trimSlash(url));
+      if (registered) continue;
+      const fix = kind.use === 'default-return' ? `\`bridge app default-return ${url}\` (register it first as a sign-in return).` : `\`bridge app address add ${url} --use ${kind.use}\`.`;
+      if (when !== undefined) {
+        // A conditional address missing from the app is never an error: the project may not use what it is for.
+        notes.push(`${pick.package} uses ${url} as the app's ${use} address only ${whenText(when)}; the app does not have it registered. If the project uses it: ${fix}`);
+        continue;
+      }
+      differences.push({ code: kind.code, severity: use === 'emailLinks' || use === 'defaultReturn' ? 'warning' : 'error', found: url, message: `${pick.package} uses ${url} as the app's ${use} address, and the app does not have it registered for that.`, fix: `Register it: ${fix}` });
+    }
+  } else if (pick !== null && pick.line > 0) {
+    notes.push(`What line ${String(pick.line)} of ${pick.package} reads could not be read from the guides, so its settings were not checked; \`bridge guide ${pick.framework}\` names them.`);
   }
-  return { ok: differences.every((each) => each.severity !== 'error'), differences };
+  return { ok: differences.every((each) => each.severity !== 'error'), differences, notes };
 }
 
-async function readEnvFiles(dir: string, files: readonly string[] | undefined): Promise<{ env: Record<string, string>; read: string[]; dependencies: string[] }> {
+async function readEnvFiles(dir: string, files: readonly string[] | undefined): Promise<{ env: Record<string, string>; read: string[] }> {
   const env: Record<string, string> = {};
   const read: string[] = [];
   for (const file of files ?? DEFAULT_ENV_FILES) {
@@ -163,14 +187,21 @@ async function readEnvFiles(dir: string, files: readonly string[] | undefined): 
     Object.assign(env, parseEnv(text));
     read.push(path);
   }
-  let dependencies: string[] = [];
-  try {
-    const manifest = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { dependencies?: object; devDependencies?: object };
-    dependencies = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
-  } catch {
-    dependencies = [];
+  return { env, read };
+}
+
+/** The framework of a project: from its Bridge package in package.json, else the line most of whose settings its env sets. */
+async function inferFramework(ctx: Context, dir: string, names: readonly string[]): Promise<GuideFramework | undefined> {
+  const found = await detectFramework(dir);
+  if (found !== undefined) return found;
+  if (names.length === 0) return undefined;
+  let best: { framework: GuideFramework; score: number } | undefined;
+  for (const framework of INFER_ORDER) {
+    const pick = await lineFor(ctx, framework, { fresh: true }).catch(() => null);
+    const score = pick?.about?.settings.filter((setting) => names.includes(setting.name)).length ?? 0;
+    if (score > 0 && (best === undefined || score > best.score)) best = { framework, score };
   }
-  return { env, read, dependencies };
+  return best?.framework;
 }
 
 export function registerDiagnoseCommands(program: Command, deps: Deps): void {
@@ -179,18 +210,49 @@ export function registerDiagnoseCommands(program: Command, deps: Deps): void {
     .alias('diagnose')
     .description("Check this project's Bridge settings against the app, listing every difference with its fix")
     .option('--env-file <path...>', `Env file(s) to read, later ones winning (default: ${DEFAULT_ENV_FILES.join(', ')} when present)`)
-    .option('--framework <name>', `One of: ${FRAMEWORKS.join(', ')} (default: found from package.json or the variable names)`)
+    .option('--framework <name>', `One of: ${GUIDE_FRAMEWORKS.join(', ')} (default: found from package.json or the variable names)`)
     .option('--dir <path>', 'The project directory (default: here)')
+    .option('--url <address>', "The project's own address, e.g. http://localhost:5173: checks the app addresses its package uses")
     .action(
-      action(deps, async (ctx, opts: { envFile?: string[]; framework?: string; dir?: string }) => {
-        if (opts.framework !== undefined && !(FRAMEWORKS as readonly string[]).includes(opts.framework)) throw new CliError('invalid', `${opts.framework} is not a framework: ${FRAMEWORKS.join(', ')}.`);
+      action(deps, async (ctx, opts: { envFile?: string[]; framework?: string; dir?: string; url?: string }) => {
+        if (opts.framework !== undefined && !isGuideFramework(opts.framework)) throw new CliError('invalid', `${opts.framework} is not a framework: ${GUIDE_FRAMEWORKS.join(', ')}.`);
         const { c, appId } = await ctx.forApp();
         const app = await apps.get(c, appId);
-        const { env, read, dependencies } = await readEnvFiles(resolve(opts.dir ?? '.'), opts.envFile);
-        const framework = (opts.framework as Framework | undefined) ?? inferFramework(Object.keys(env), dependencies);
-        const server = new URL(await ctx.issuer()).origin;
-        const { ok, differences } = diagnose(app, env, framework, server);
-        ctx.io.result({ app: { id: app.id, name: app.name }, framework: framework ?? null, server, filesRead: read, checkedVariables: Object.keys(env).filter((name) => [...ISSUER_VARS, ...APP_ID_VARS, ...BASE_URL_VARS, ...CALLBACK_VARS].includes(name as never) || isSecretName(name)).sort(), ok, differences, ...(framework === 'angular' ? { notes: ['bridge-angular is configured in code (provider config), not from environment variables.'] } : {}) });
+        const dir = resolve(opts.dir ?? '.');
+        const { env, read } = await readEnvFiles(dir, opts.envFile);
+        const framework = (opts.framework as GuideFramework | undefined) ?? (await inferFramework(ctx, dir, Object.keys(env).filter((name) => (env[name] ?? '').trim() !== '')));
+        let pick: LinePick | null = null;
+        const differences: Difference[] = [];
+        const unreachable: string[] = [];
+        // The guides need the network; without it the app's own checks still run, and the answer says what was not checked.
+        const line = async (which: GuideFramework, options: ProjectOptions): Promise<LinePick | null> =>
+          lineFor(ctx, which, options).catch((error: unknown) => {
+            unreachable.push(`What ${npmNameOf(which)} reads could not be read from the guides (${error instanceof Error ? error.message : String(error)}), so its settings were not checked.`);
+            return null;
+          });
+        if (framework !== undefined) {
+          pick = await line(framework, { project: dir });
+          if (pick !== null && pick.line === 0) {
+            // A 0.x package cannot sign anyone in on this Bridge whatever its settings: that is the error, and the new line's settings are what to check.
+            const newest = (await line(framework, { fresh: true })) ?? { ...pick, line: 1, tag: 'alpha', about: null };
+            differences.push({ code: 'PLUGIN_ON_OLD_LINE', severity: 'error', variable: pick.package, found: pick.installed ?? '', expected: `${newest.package}@${newest.tag}`, message: `${pick.package}@${pick.installed ?? ''} is of the 0.x line, which talks to the old Bridge, not this one: sign-up and sign-in fail whatever the settings say.`, fix: `Install ${newest.package}@${newest.tag}, then follow \`bridge guide ${framework}\`.` });
+            pick = newest.line === 0 ? null : newest;
+          }
+        }
+        const checked = diagnose(app, env, pick, opts.url ?? null);
+        const all = [...differences, ...checked.differences];
+        const ok = all.every((each) => each.severity !== 'error');
+        const settings = pick?.about?.settings.map((setting) => setting.name) ?? [];
+        ctx.io.result({
+          app: { id: app.id, name: app.name },
+          framework: framework ?? null,
+          ...(pick === null ? {} : { package: pick.package, line: pick.line, expectedSettings: settings }),
+          filesRead: read,
+          checkedVariables: Object.keys(env).filter((name) => settings.includes(name) || OLD_LINE_SETTING.test(name) || isSecretName(name)).sort(),
+          ok,
+          differences: all,
+          ...(checked.notes.length + unreachable.length === 0 ? {} : { notes: [...unreachable, ...checked.notes] }),
+        });
         if (!ok) ctx.io.setExitCode(1);
       }),
     );

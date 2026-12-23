@@ -39,6 +39,21 @@ describe('tenant', () => {
     expect(made.errors).toEqual([]);
     expect(last('POST', `/v2/accounts/apps/${appId}/workspaces`)?.body).toEqual({ owner: { email: 'new@customer.example' }, name: 'Two', locale: 'sv' });
 
+    // TBP-844: the plan goes with the creation, in one call; --no-plan sends "none"; a plan the app does not have makes nothing.
+    fake.plans(appId).set('pro', { key: 'pro', name: 'Pro', description: '', prices: [], features: [], limits: [], trial: null, archived: false });
+    const onPro = await cli.run(['tenant', 'create', '--owner-email', 'p@customer.example', '--name', 'Three', '--plan', 'pro']);
+    expect(onPro.errors).toEqual([]);
+    expect(onPro.data).toMatchObject({ plan: 'pro' });
+    expect(last('POST', `/v2/accounts/apps/${appId}/workspaces`)?.body).toEqual({ owner: { email: 'p@customer.example' }, name: 'Three', plan: 'pro' });
+    const planless = await cli.run(['tenant', 'create', '--owner-email', 'n@customer.example', '--name', 'Four', '--no-plan']);
+    expect(planless.data).toMatchObject({ plan: null });
+    expect(last('POST', `/v2/accounts/apps/${appId}/workspaces`)?.body).toEqual({ owner: { email: 'n@customer.example' }, name: 'Four', plan: 'none' });
+    const creates = () => fake.requests.filter((each) => each.method === 'POST' && each.path === `/v2/accounts/apps/${appId}/workspaces`).length;
+    const before = creates();
+    expect((await cli.run(['tenant', 'create', '--owner-email', 'g@customer.example', '--plan', 'ghost'])).error).toBeDefined();
+    expect(creates()).toBe(before);
+    expect(fake.requests.some((each) => each.path.endsWith('/payer/subscription'))).toBe(false);
+
     await cli.run(['tenant', 'update', '--name', 'Customer One', '--new-name', 'One', '--locale', 'en']);
     expect(last('PATCH', '/workspaces/cust-1')?.body).toEqual({ name: 'One', locale: 'en' });
     expect((await cli.run(['tenant', 'update', '--name', 'One'])).error).toMatchObject({ code: 'invalid', message: expect.stringContaining('Nothing to change') });

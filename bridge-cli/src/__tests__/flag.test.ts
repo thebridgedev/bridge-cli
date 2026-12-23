@@ -83,6 +83,20 @@ describe('flag commands', () => {
     expect((await cli.run(['flag', 'update', 'beta'])).error).toMatchObject({ code: 'invalid', message: 'Nothing to change.' });
   });
 
+  it('--public and --private are still accepted and sent, and no longer shown in help (TBP-1357)', async () => {
+    await cli.run(['flag', 'create', 'banner', '--public']);
+    expect(last('POST')?.body).toMatchObject({ key: 'banner', public: true });
+    await cli.run(['flag', 'update', 'banner', '--private']);
+    expect(last('PATCH')?.body).toEqual({ public: false });
+    for (const command of ['create', 'update']) {
+      const answer = await cli.run(['flag', command, '--help']);
+      const help = [...answer.texts, ...answer.infos].join('');
+      expect(help).toContain('--description');
+      expect(help).not.toContain('--public');
+      expect(help).not.toContain('--private');
+    }
+  });
+
   it('update with --when sets the rule and runs it', async () => {
     await cli.run(['flag', 'create', 'beta']);
     await cli.run(['flag', 'on', 'beta']);

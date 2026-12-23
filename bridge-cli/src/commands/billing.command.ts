@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { billingSettings, connection, metrics, products, taxes, type BillingSettings, type ProductFields } from '../api/billing.js';
 import { CliError } from '../core/errors.js';
-import { parseFeature, parsePrice } from '../money.js';
+import { attachUsage, parseFeature, parsePrice, parseUsagePrice } from '../money.js';
 import { action, collect, type Context, type Deps } from './context.js';
 
 function parseAdds(text: string): { metric: string; add: number } {
@@ -100,8 +100,38 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
     }),
   );
 
+  // An add-on's per-unit usage prices, as `plan usage-price` for a plan: each unit of the metric above what the
+  // add-on includes costs the unit amount, billed on the add-on's own line. Billing refuses a metric a plan already bills.
+  const usage = product.command('usage-price').description('Per-unit usage prices on an add-on\'s prices');
+  usage
+    .command('set <product> <usage>')
+    .description('Add or change a usage price ("call.minutes 0.05 EUR/month included 200")')
+    .action(
+      action(deps, async (ctx, key: string, text: string) => {
+        const given = parseUsagePrice(text);
+        const { c, appId } = await ctx.forApp();
+        const current = await products.get(c, appId, key);
+        ctx.io.result(await products.update(c, appId, key, { prices: attachUsage(current.prices ?? [], [given]) }));
+      }),
+    );
+  usage
+    .command('remove <product> <metric>')
+    .description('Remove the usage price on a metric from every price of the add-on')
+    .action(
+      action(deps, async (ctx, key: string, metric: string) => {
+        const { c, appId } = await ctx.forApp();
+        const current = await products.get(c, appId, key);
+        if (!(current.prices ?? []).some((price) => (price.usage ?? []).some((each) => each.metric === metric))) throw new CliError('not-found', `${key} has no usage price on ${metric}.`);
+        const prices = (current.prices ?? []).map(({ usage: list, ...rest }) => {
+          const left = (list ?? []).filter((each) => each.metric !== metric);
+          return left.length === 0 ? rest : { ...rest, usage: left };
+        });
+        ctx.io.result(await products.update(c, appId, key, { prices }));
+      }),
+    );
+
   // ── Metrics ────────────────────────────────────────────────────────────────
-  const metric = program.command('metric').description('What the app counts, for usage prices and limits (api.calls and seats are built in)');
+  const metric = program.command('metric').description('What the app counts, for usage prices and limits (api.calls and seats are built in). How plans, limits, the server key and the code fit together: `bridge guide billing`');
   metric.command('list').action(
     action(deps, async (ctx) => {
       const { c, appId } = await ctx.forApp();
@@ -110,7 +140,7 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
   );
   metric
     .command('set <key>')
-    .description('Add or change a metric, such as "exports" or "storage.gb"')
+    .description('Add or change a metric, such as "exports" or "storage.gb". The app\'s server counts it, with a key holding billing.usage:write. How plans, limits, the server key and the code fit together: `bridge guide billing`')
     .requiredOption('--kind <kind>', 'counter (adds up each period, such as exports) or gauge (a level, such as storage)')
     .option('--name <name>', 'Its name, as people read it')
     .action(
@@ -166,12 +196,17 @@ export function registerBillingCommands(program: Command, deps: Deps): void {
     .option('--return-url <url>', 'Where payers return after checkout ("none" clears it)')
     .option('--auto-redirect', 'Send payers to checkout without asking')
     .option('--no-auto-redirect', 'Ask payers before sending them to checkout')
+    .option('--free-per-person <n|none>', 'How many workspaces one person may start on a free plan or a free trial ("none": no limit)')
     .action(
-      action(deps, async (ctx, opts: { currency?: string; returnUrl?: string; autoRedirect?: boolean }) => {
+      action(deps, async (ctx, opts: { currency?: string; returnUrl?: string; autoRedirect?: boolean; freePerPerson?: string }) => {
         const fields: BillingSettings = {};
         if (opts.currency !== undefined) fields.currency = opts.currency === 'none' ? null : opts.currency.toUpperCase();
         if (opts.returnUrl !== undefined) fields.returnUrl = opts.returnUrl === 'none' ? null : opts.returnUrl;
         if (opts.autoRedirect !== undefined) fields.paymentsAutoRedirect = opts.autoRedirect;
+        if (opts.freePerPerson !== undefined) {
+          if (opts.freePerPerson !== 'none' && !/^\d{1,4}$/.test(opts.freePerPerson)) throw new CliError('invalid', '--free-per-person is a number (0 to 1000), or "none" for no limit.');
+          fields.freePerPerson = opts.freePerPerson === 'none' ? null : Number(opts.freePerPerson);
+        }
         const { c, appId } = await ctx.forApp();
         ctx.io.result(Object.keys(fields).length === 0 ? await billingSettings.get(c, appId) : await billingSettings.update(c, appId, fields));
       }),

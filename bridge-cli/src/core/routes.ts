@@ -48,9 +48,27 @@ export const ROUTES = {
   brandingUpdate: r('PATCH', 'app-registry', '/apps/{appId}/branding', 'person'),
   signInSettingsGet: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
   signInSettingsUpdate: r('PATCH', 'identity-access', '/apps/{appId}/sign-in-settings', 'person'),
+  // The app's user fields: the built-in ones and its own, each off, optional or required at sign-up.
+  userFieldsGet: r('GET', 'accounts', '/apps/{appId}/user-fields', 'person'),
+  userFieldsSave: r('PUT', 'accounts', '/apps/{appId}/user-fields', 'person'),
+  // A social provider's credentials, and a User's passkeys for the app's admins.
+  signInProviderSave: r('PUT', 'identity-access', '/apps/{appId}/sign-in-settings/providers/{provider}', 'person'),
+  userPasskeysList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/passkeys', 'person'),
+  userPasskeysRemove: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/passkeys/{passkeyId}', 'person'),
+  // The lock-out dry run before MFA is required, and an admin's reset of a User's second step.
+  mfaDryRun: r('POST', 'identity-access', '/apps/{appId}/sign-in-settings/mfa-dry-run', 'person'),
+  userSecondStepReset: r('POST', 'identity-access', '/apps/{appId}/users/{userId}/second-step/reset', 'person'),
+  // A User's connected tools (the app's CLI, AI assistants) and every session, for the app's admins.
+  userConnectionsList: r('GET', 'identity-access', '/apps/{appId}/users/{userId}/connections', 'person'),
+  userConnectionsEnd: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/connections/{sessionId}', 'person'),
+  userConnectionsEndAll: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/connections', 'person'),
+  userSessionsEnd: r('DELETE', 'identity-access', '/apps/{appId}/users/{userId}/sessions', 'person'),
   eventsList: r('GET', 'events-and-logs', '/apps/{appId}/events', 'person'),
   senderGet: r('GET', 'communication', '/apps/{appId}/sender', 'person'),
   senderSet: r('PUT', 'communication', '/apps/{appId}/sender', 'person'),
+  // The app's sent emails and what happened to each, and lifting the block on an address.
+  deliveriesList: r('GET', 'communication', '/apps/{appId}/deliveries', 'person'),
+  suppressionLift: r('DELETE', 'communication', '/apps/{appId}/suppressions/{address}', 'person'),
 
   // Apps and their addresses.
   appsList: r('GET', 'app-registry', '/apps', 'person'),
@@ -58,11 +76,27 @@ export const ROUTES = {
   appsGet: r('GET', 'app-registry', '/apps/{appId}', 'person'),
   appsUpdate: r('PATCH', 'app-registry', '/apps/{appId}', 'person'),
   appsDelete: r('DELETE', 'app-registry', '/apps/{appId}', 'person'),
+  // Development or production mode, and what production keeps on; the passkeys a new main address would stop.
+  appsModeGet: r('GET', 'app-registry', '/apps/{appId}/mode', 'person'),
+  appsModeSwitch: r('POST', 'app-registry', '/apps/{appId}/mode', 'person'),
+  productionStatus: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/production', 'person'),
+  passkeyImpact: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/passkey-impact', 'person'),
+  relatedOriginsCheck: r('POST', 'app-registry', '/apps/{appId}/related-origins/check', 'person'),
+  // The app's iPhone and Android apps and the passkey files Bridge writes for them.
+  nativeApps: r('GET', 'identity-access', '/apps/{appId}/sign-in-settings/native-apps', 'person'),
+  // An app's own traffic limit: Bridge's operators only. The apps a customer's workspace owns, with their limits.
+  operatorWorkspaceApps: r('GET', 'app-registry', '/operators/workspaces/{ownerWorkspace}/apps', 'person'),
+  trafficLimitSet: r('PUT', 'app-registry', '/apps/{appId}/traffic-limit', 'person'),
+  trafficLimitClear: r('DELETE', 'app-registry', '/apps/{appId}/traffic-limit', 'person'),
 
   // App keys.
   keysList: r('GET', 'identity-access', '/apps/{appId}/keys', 'person'),
   keysCreate: r('POST', 'identity-access', '/apps/{appId}/keys', 'person'),
   keysRevoke: r('DELETE', 'identity-access', '/apps/{appId}/keys/{keyId}', 'person'),
+  // A one-time code for an app key, and the CLI swapping it for the key it writes into the project: the key
+  // never passes through whoever asked for the code. Redeeming takes no credential: the code is the secret.
+  keyCodesCreate: r('POST', 'identity-access', '/apps/{appId}/key-codes', 'person'),
+  keyCodesRedeem: r('POST', 'identity-access', '/apps/{appId}/key-codes/redeem', 'none'),
 
   // Billing: plans, products, metrics, taxes, settings, the payment connection.
   plansList: r('GET', 'billing', '/apps/{appId}/plans', 'person'),
@@ -74,6 +108,14 @@ export const ROUTES = {
   plansArchive: r('POST', 'billing', '/apps/{appId}/plans/{key}/archive', 'person'),
   plansDeletionPreview: r('GET', 'billing', '/apps/{appId}/plans/{key}/deletion-preview', 'person'),
   payerSubscriptionSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/subscription', 'person'),
+  // A workspace's deal: its own prices, discounts and limits, and how it pays; needs billing.deal:manage.
+  payerDetails: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/details', 'person'),
+  payerDealSet: r('PUT', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
+  payerDealRemove: r('DELETE', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer/deal', 'person'),
+  // The buyer's details and the invoice bases.
+  payerUpdate: r('PATCH', 'billing', '/apps/{appId}/workspaces/{workspaceId}/payer', 'person'),
+  invoicesList: r('GET', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices', 'person'),
+  invoicesReport: r('POST', 'billing', '/apps/{appId}/workspaces/{workspaceId}/invoices/{id}/{report}', 'person'),
   productsList: r('GET', 'billing', '/apps/{appId}/products', 'person'),
   productsCreate: r('POST', 'billing', '/apps/{appId}/products', 'person'),
   productsGet: r('GET', 'billing', '/apps/{appId}/products/{key}', 'person'),
@@ -119,7 +161,26 @@ export const ROUTES = {
   privilegesCreate: r('POST', 'accounts', '/apps/{appId}/privileges', 'person'),
   privilegesUpdate: r('PATCH', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
   privilegesDelete: r('DELETE', 'accounts', '/apps/{appId}/privileges/{privilegeId}', 'person'),
+  // What an app key may hold: the built-in privileges, Bridge's own (billing.usage:write, …) and the app's own.
+  appKeyPrivilegesList: r('GET', 'accounts', '/apps/{appId}/key-privileges', 'person'),
   usersList: r('GET', 'accounts', '/apps/{appId}/users', 'person'),
+  usersSuspend: r('POST', 'accounts', '/apps/{appId}/users/{userId}/suspend', 'person'),
+  usersResume: r('POST', 'accounts', '/apps/{appId}/users/{userId}/resume', 'person'),
+  // An admin changes a User's sign-in address, for someone who lost their inbox: both addresses are told.
+  usersEmailChange: r('POST', 'identity-access', '/apps/{appId}/users/{userId}/email', 'person'),
+  domainBlocksList: r('GET', 'accounts', '/apps/{appId}/domain-blocks', 'person'),
+  domainBlocksPreview: r('GET', 'accounts', '/apps/{appId}/domain-blocks/{domain}/preview', 'person'),
+  domainBlocksAdd: r('POST', 'accounts', '/apps/{appId}/domain-blocks', 'person'),
+  domainBlocksRemove: r('DELETE', 'accounts', '/apps/{appId}/domain-blocks/{domain}', 'person'),
+  workspaceDomainBlocksList: r('GET', 'accounts', '/apps/{appId}/workspaces/{workspaceId}/domain-blocks', 'person'),
+  workspaceDomainBlocksAdd: r('POST', 'accounts', '/apps/{appId}/workspaces/{workspaceId}/domain-blocks', 'person'),
+  workspaceDomainBlocksRemove: r('DELETE', 'accounts', '/apps/{appId}/workspaces/{workspaceId}/domain-blocks/{domain}', 'person'),
+  workspaceLimitGet: r('GET', 'accounts', '/apps/{appId}/workspace-limit', 'person'),
+  workspaceLimitSet: r('PUT', 'accounts', '/apps/{appId}/workspace-limit', 'person'),
+  flaggedSignUps: r('GET', 'identity-access', '/apps/{appId}/flagged-sign-ups', 'person'),
+  signUpCounts: r('GET', 'identity-access', '/apps/{appId}/sign-up-counts', 'person'),
+  usersDeletionPreview: r('GET', 'accounts', '/apps/{appId}/users/{userId}/deletion-preview', 'person'),
+  usersDelete: r('DELETE', 'accounts', '/apps/{appId}/users/{userId}', 'person'),
   workspacesList: r('GET', 'accounts', '/apps/{appId}/workspaces', 'person'),
   workspacesGet: r('GET', 'accounts', '/apps/{appId}/workspaces/{workspaceId}', 'person'),
   workspacesCreate: r('POST', 'accounts', '/apps/{appId}/workspaces', 'person'),

@@ -1,0 +1,39 @@
+{
+  "_comment": "Which per-framework guides exist on the 1.0 line, keyed by the feature names `bridge guide <framework> <feature>` takes (the file stems under v1/<plugin>/mcp/ on this guides branch; `javascript` is auth-core). CLI 1.0's `bridge guide list` and Bridge's MCP server read it from the guides branch at v1/prompts/guide-coverage.json. Only frameworks with a 1.0 plugin are listed. Update it when a v1/<plugin>/mcp/*-prompt.md is added or removed. `topics` lists the framework-agnostic guides (`bridge guide <topic>`).",
+  "aliases": {
+    "flags": "feature-flags"
+  },
+  "topics": {
+    "orientation": "What Bridge does: a short map to relay to the developer (bridge guide orientation)",
+    "fit-together": "How roles, plans, limits and flags fit together: the rule every decision guide builds on (bridge guide fit-together)",
+    "mechanisms": "How limits, the upgrade dialog and page customisation work (bridge guide mechanisms)",
+    "mcp-and-cli": "Protect the app's own MCP endpoint and sign people in to its own CLI, with auth-core (bridge guide mcp-and-cli)"
+  },
+  "frameworks": {
+    "svelte": [
+      "integration",
+      "sdk-auth",
+      "feature-flags",
+      "billing",
+      "team",
+      "branding"
+    ],
+    "nestjs": [
+      "integration",
+      "auth",
+      "feature-flags",
+      "billing",
+      "team"
+    ],
+    "javascript": [
+      "integration",
+      "server"
+    ]
+  },
+  "noPluginYet": [
+    "react",
+    "nextjs",
+    "angular",
+    "express"
+  ]
+}

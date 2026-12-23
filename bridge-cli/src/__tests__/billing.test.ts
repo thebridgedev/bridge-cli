@@ -47,6 +47,24 @@ describe('metric, tax, billing settings, product', () => {
     expect(last('PATCH', '/settings')?.body).toEqual({ currency: 'EUR', returnUrl: 'https://demo.example.com/billing', paymentsAutoRedirect: true });
   });
 
+  it('billing settings --free-per-person sets how many free plans or trials one person gets, "none" for no limit', async () => {
+    await cli.run(['billing', 'settings', '--free-per-person', '1']);
+    expect(last('PATCH', '/settings')?.body).toEqual({ freePerPerson: 1 });
+    await cli.run(['billing', 'settings', '--free-per-person', 'none']);
+    expect(last('PATCH', '/settings')?.body).toEqual({ freePerPerson: null });
+    expect((await cli.run(['billing', 'settings', '--free-per-person', 'lots'])).error).toMatchObject({ code: 'invalid' });
+  });
+
+  it('product usage-price set / remove: a per-unit price on the recurring prices of an add-on (TBP-819)', async () => {
+    await cli.run(['product', 'create', 'hotline', '--name', 'Phone hotline', '--kind', 'addon', '--price', '29 EUR/month', '--adds', 'call.minutes=200']);
+    await cli.run(['product', 'usage-price', 'set', 'hotline', 'call.minutes 0.05 EUR/month included 200']);
+    expect(last('PATCH', '/products/hotline')?.body).toEqual({ prices: [{ currency: 'EUR', interval: 'month', amount: 2900, usage: [{ metric: 'call.minutes', unitAmount: '5', included: 200 }] }] });
+    expect((await cli.run(['product', 'usage-price', 'set', 'hotline', 'call.minutes 0.05 SEK/month'])).error).toMatchObject({ code: 'invalid' });
+    await cli.run(['product', 'usage-price', 'remove', 'hotline', 'call.minutes']);
+    expect(last('PATCH', '/products/hotline')?.body).toEqual({ prices: [{ currency: 'EUR', interval: 'month', amount: 2900 }] });
+    expect((await cli.run(['product', 'usage-price', 'remove', 'hotline', 'call.minutes'])).error).toMatchObject({ code: 'not-found' });
+  });
+
   it('product create / archive / delete', async () => {
     const done = await cli.run(['product', 'create', 'extra-seats', '--name', 'Extra seats', '--kind', 'addon', '--price', '5 EUR/month', '--adds', 'seats=1']);
     expect(done.errors).toEqual([]);
@@ -105,7 +123,7 @@ describe('stripe', () => {
 
   it('a change that needs a recent sign-in, long after sign-in, says so', async () => {
     fake.advance(10 * 60_000);
-    const done = await cli.run(['key', 'create', '--name', 'ci']);
+    const done = await cli.run(['key', 'create', '--name', 'ci', '--no-file']);
     expect(done.error).toMatchObject({ code: 'reauthenticate' });
     expect(String(done.error?.['hint'])).toContain('recent sign-in');
     expect(fake.keys.size).toBe(0);

@@ -1,5 +1,6 @@
 /** Apps, their addresses, and app keys, on the developer's operator routes at /v2. */
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFakeBridge, ISSUER, type FakeBridge } from './helpers/fake-bridge';
 import { createCli } from './helpers/run';
@@ -19,6 +20,99 @@ afterEach(() => {
 });
 
 const last = (method: string, suffix: string) => fake.requests.filter((r) => r.method === method && r.path.endsWith(suffix)).pop();
+
+describe('app create takes its addresses from the package\'s guide, never a guess (TBP-1348)', () => {
+  /** about.json as on the guides branch: NestJS lists no addresses; Svelte one sign-in return only when it renders on the server. */
+  const ABOUT: Record<string, unknown> = {
+    'bridge-nestjs': { package: '@nebulr-group/bridge-nestjs', line: 1, tag: 'alpha', settings: [{ name: 'BRIDGE_ISSUER', where: 'server', secret: false, value: 'issuer' }], addresses: {}, topics: ['integration'] },
+    'bridge-svelte': {
+      package: '@nebulr-group/bridge-svelte',
+      line: 1,
+      tag: 'alpha',
+      settings: [{ name: 'PUBLIC_BRIDGE_ISSUER', where: 'browser', secret: false, value: 'issuer' }],
+      addresses: { origin: '{appUrl}', signInReturn: { value: '{appUrl}/auth/session/callback', when: 'server-rendering' }, defaultReturn: '{appUrl}/auth/callback', emailLinks: '{appUrl}/auth' },
+      topics: ['integration'],
+    },
+  };
+  const guides = async (url: string, init?: RequestInit): Promise<Response> => {
+    if (url.startsWith('https://registry.npmjs.org/')) return new Response(JSON.stringify({ alpha: '1.0.0-alpha.11' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const folder = /guides\/v1\/([a-z-]+)\/about\.json$/.exec(url)?.[1];
+    if (folder !== undefined && ABOUT[folder] !== undefined) return new Response(JSON.stringify(ABOUT[folder]), { status: 200, headers: { 'content-type': 'text/plain' } });
+    if (url.startsWith('https://raw.githubusercontent.com/')) return new Response('404: Not Found', { status: 404, headers: { 'content-type': 'text/plain' } });
+    return fake.fetch(url, init);
+  };
+  let project: string;
+  beforeEach(() => {
+    project = mkdtempSync(join(tmpdir(), 'bridge-app-create-'));
+  });
+  afterEach(() => rmSync(project, { recursive: true, force: true }));
+  const uses = (dependency: string) => writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { [dependency]: '1.0.0-alpha.11' } }));
+  const create = (...more: string[]) => cli.run(['app', 'create', '--name', 'Demo', '--dir', project, ...more], { fetch: guides });
+  const sent = () => last('POST', '/v2/app-registry/apps')?.body as Record<string, unknown> | undefined;
+
+  it('a backend-only package (NestJS, from package.json) gets no addresses, even with --url', async () => {
+    uses('@nebulr-group/bridge-nestjs');
+    const done = await create('--url', 'http://localhost:3000');
+    expect(done.errors).toEqual([]);
+    expect(sent()).toEqual({ name: 'Demo' });
+    expect(done.infos.join('\n')).toContain('@nebulr-group/bridge-nestjs lists no app addresses (a backend-only package), so none were registered.');
+  });
+
+  it('a guessed address for a package that lists none is refused, and no app is made', async () => {
+    uses('@nebulr-group/bridge-nestjs');
+    for (const guess of [['--browser-origin', 'http://localhost:3000'], ['--email-links', 'http://localhost:3000/auth'], ['--sign-in-return', 'http://localhost:3000/auth/callback']]) {
+      const done = await create(...guess);
+      expect(done.error).toMatchObject({ code: 'invalid' });
+      expect(String(done.error?.['message'])).toContain('never guessed');
+    }
+    expect(sent()).toBeUndefined();
+  });
+
+  it("registers exactly the addresses the package lists, from --url; one listed only `when` something applies is a note", async () => {
+    const done = await create('--framework', 'svelte', '--url', 'http://localhost:5173');
+    expect(done.errors).toEqual([]);
+    expect(sent()).toEqual({
+      name: 'Demo',
+      addresses: [
+        { url: 'http://localhost:5173', uses: ['browser-origin'] },
+        { url: 'http://localhost:5173/auth/callback', uses: ['sign-in-return'] },
+        { url: 'http://localhost:5173/auth', uses: ['email-links'] },
+      ],
+      defaultReturn: 'http://localhost:5173/auth/callback',
+    });
+    expect(done.infos.join('\n')).toContain('uses http://localhost:5173/auth/session/callback as its signInReturn address only needed when: server rendering; it was not registered.');
+  });
+
+  it('an address typed in must be the exact one the guide names', async () => {
+    uses('@nebulr-group/bridge-svelte');
+    const wrong = await create('--email-links', 'http://localhost:5173/login');
+    expect(wrong.error).toMatchObject({ code: 'invalid' });
+    expect(String(wrong.error?.['message'])).toContain('{appUrl}/auth');
+    const right = await create('--email-links', 'http://localhost:5173/auth');
+    expect(right.errors).toEqual([]);
+    expect(sent()).toEqual({ name: 'Demo', addresses: [{ url: 'http://localhost:5173/auth', uses: ['email-links'] }] });
+  });
+
+  it('without a known framework it registers none and names the command that does it later, never asking for them', async () => {
+    const done = await create();
+    expect(done.errors).toEqual([]);
+    expect(sent()).toEqual({ name: 'Demo' });
+    expect(done.infos.join('\n')).toContain('no addresses were registered: they come from the package\'s guide and are never guessed');
+    expect(done.infos.join('\n')).toContain("`bridge doctor --url <your app's address>`");
+    // A package found but no --url: none either, and the same command.
+    uses('@nebulr-group/bridge-svelte');
+    const noUrl = await create();
+    expect(sent()).toEqual({ name: 'Demo' });
+    expect(noUrl.infos.join('\n')).toContain('no --url was given');
+  });
+
+  it('the help says the addresses come from the guide and are never guessed', async () => {
+    const help = await cli.run(['app', 'create', '--help']);
+    const text = [...help.texts, ...help.infos].join('').replace(/\s+/g, ' ');
+    expect(text).toContain('never guessed');
+    expect(text).toContain("Only the exact address the package's guide names");
+  });
+});
 
 describe('app', () => {
   it('create: makes the app with its addresses, and chooses it', async () => {
@@ -106,7 +200,7 @@ describe('key', () => {
   });
 
   it('create shows the secret once; list and revoke', async () => {
-    const made = await cli.run(['key', 'create', '--name', 'production server', '--privilege', 'users:read', '--expires-in-days', '30']);
+    const made = await cli.run(['key', 'create', '--name', 'production server', '--privilege', 'users:read', '--expires-in-days', '30', '--no-file']);
     expect(last('POST', `/v2/identity-access/apps/${appId}/keys`)?.body).toEqual({ name: 'production server', privileges: ['users:read'], expiresInDays: 30 });
     expect(made.data.key).toMatch(new RegExp(`^bk\\.${appId}\\.`));
     expect(made.infos.join('\n')).toContain('shown this once');
@@ -119,14 +213,14 @@ describe('key', () => {
 
   it('create long after sign-in: says to sign in again', async () => {
     fake.advance(10 * 60_000);
-    const done = await cli.run(['key', 'create', '--name', 'late']);
+    const done = await cli.run(['key', 'create', '--name', 'late', '--no-file']);
     expect(done.error).toMatchObject({ code: 'reauthenticate', status: 401 });
     expect(String(done.error?.['hint'])).toContain('within 5 minutes');
   });
 
   it('refuses days outside 1 to 365 before calling', async () => {
     const before = fake.requests.length;
-    expect((await cli.run(['key', 'create', '--name', 'x', '--expires-in-days', '400'])).error).toMatchObject({ code: 'usage' });
+    expect((await cli.run(['key', 'create', '--name', 'x', '--expires-in-days', '400', '--no-file'])).error).toMatchObject({ code: 'usage' });
     expect(fake.requests.length).toBe(before);
   });
 });

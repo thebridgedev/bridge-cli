@@ -1,5 +1,175 @@
 # Changelog
 
+## [Unreleased]
+
+## [1.0.0-alpha.27] - 2026-12-23
+
+### Changed
+
+- **Reading the signed-in person's role and privileges is no longer a finding of `bridge check gates`.** Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the app's owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. `check gates` still lists direct plan and plan-feature checks and removed gate APIs (`@RequireRole`, `protect({ role })`), with the flag to use instead.
+
+## [1.0.0-alpha.26] - 2026-12-21
+
+### Fixed
+
+- **SSR decides the server session, not server files (TBP-1363).** `bridge app setup` registered the session's sign-in return (`/auth/session/callback`) and, on SvelteKit 3, declared `BRIDGE_SESSION_SECRET` for any app with a `hooks.server`, `+layout.server` or `+page.server` file. Now that is only when SvelteKit builds the pages on the server: the app has pages, its root `+layout` does not say `ssr = false`, it is not built with adapter-static, and it has one of those files. An app with SSR off and its own API routes, or SvelteKit as an API with no pages, gets the app key only. `bridge key create` writes `BRIDGE_SESSION_SECRET` on the same rule (a fresh starter with pages only gets none until the session's files are there).
+
+## [1.0.0-alpha.25] - 2026-12-21
+
+### Changed
+
+- **`bridge key create` writes the key to your project (TBP-1363).** `bridge key create --name "API server"` writes the new key to `.env` as `BRIDGE_APP_KEY` (`.env.local` for Next.js, or `--file`), the way `bridge key save` does: the file readable only by you (0600), added to `.gitignore` when git would not ignore it, a file git tracks refused, and a key already in the file kept unless you pass `--replace`. Every refusal comes before the key is made. The key is no longer printed; the result names the file (`envFile`, `variable`). `--no-file` keeps the old way: no file, the key shown once, for a key that goes straight into a secrets store. `--dir` names the project's folder.
+- **`bridge key create` writes the session secret too.** In a SvelteKit app that builds its pages on the server (SSR on: it has pages, its root `+layout` does not say `ssr = false`, and it is not built with adapter-static) it also writes `BRIDGE_SESSION_SECRET` (32 random bytes, base64url), which `bridgeHandle({ session: true })` reads, when the file has none. It is never shown and never replaced (a new secret would sign everyone out). An SSR-off app (with or without its own `+server` routes) and an API with no pages get none. `--session` asks for it in any project, `--no-session` leaves it out; `--session` with `--no-file` is refused before a key is made.
+
+## [1.0.0-alpha.24] - 2026-12-21
+
+### Changed
+
+- `bridge flag create --public` and `bridge flag update --public|--private` are no longer needed: Bridge now gives a signed-out visitor every flag that is on and whose rules don't depend on who is signed in. The options are still accepted, so scripts keep working, and are no longer listed in help (TBP-1357).
+
+## [1.0.0-alpha.23] - 2026-12-18
+
+### Fixed
+
+- `bridge app setup` registers only the app addresses the project's Bridge package guide (its about.json) lists, filled in from `--url` and respecting `when` (an address for server rendering only with `--server-code rendering` or SvelteKit server files), and sets the guide's default sign-in return when the app has none; a backend-only package such as bridge-nestjs or bridge-express gets none. The package is found as `app create` and `doctor` find it (package.json next to the env file, or `--framework`). `--url` no longer defaults to `http://localhost:5173`: without it, or with no package found, no addresses are registered and `bridge doctor --url <address>` is named. The issuer is written under the name the package reads (`BRIDGE_ISSUER` for NestJS and Express); `--auth-path` is refused for a package with no email-links address (TBP-1348).
+
+## [1.0.0-alpha.22] - 2026-12-18
+
+### Fixed
+
+- `bridge app create` takes the app's addresses from the project's Bridge package guide (its about.json), never from a guess. With the framework known (package.json in `--dir`, or `--framework`) and `--url`, it registers exactly the addresses the package lists, and none for a backend-only package such as bridge-nestjs or bridge-express; an address listed only `when` something applies is a note. `--sign-in-return`, `--email-links` and `--browser-origin` take only the exact address the guide names, and are refused otherwise. With no framework known it registers none and names `bridge doctor --url <address>` as the way to add them later (TBP-1348).
+
+## [1.0.0-alpha.21] - 2026-12-18
+
+### Fixed
+
+- `bridge doctor` asks for a sign-in return (and a default return) only when the package's about.json lists one, respecting its `when`: a backend-only package such as bridge-nestjs is never asked for one, so an integration made from its guide gets a clean result. A return listed only `when` something applies is a note (TBP-1348).
+- `bridge guide` takes a framework and a topic in either order (`bridge guide nestjs auth`, `bridge guide auth nestjs`, `bridge guide flags nestjs`), with the topic names Bridge's MCP `get_integration_guide` uses and the aliases `flags`, `teams`, `login`, `sdk-auth`; `--framework` and `--topic` work too. An unknown topic lists the valid ones, the framework's own from its about.json (TBP-1348).
+- `bridge app setup` on SvelteKit 3 declares in src/env.ts only the settings bridge-svelte's about.json lists for the project's setup: a browser-only app gets no server secret. What runs on the server is found from the project's files (`+server`, `+page.server`, `+layout.server`, `hooks.server`), or given with `--server-code none|endpoints|rendering` (TBP-1348).
+- `bridge key save` with an unknown option names the options it takes in the error itself (TBP-1348).
+
+## [1.0.0-alpha.20] - 2026-12-17
+
+### Changed
+
+- `bridge doctor` reads an about.json `when` on a setting or address as one condition or a list of them (needed if any applies), as free text, and says it as "needed when: server endpoints or server rendering". A missing conditional setting or address is still a note, never an error (TBP-1348).
+
+## [1.0.0-alpha.19] - 2026-12-17
+
+### Changed
+
+- about.json topics and `minVersion` keys written as guide file names are read as topics: `sdk-auth` is `auth`, `billing-prompt` is `billing`; a name the CLI does not know is kept, never refused (TBP-1348).
+- `bridge doctor` no longer knows a `serverSessionReturn` address: no package uses it.
+
+## [1.0.0-alpha.18] - 2026-12-17
+
+### Changed
+
+- **`bridge doctor` checks what the project's package reads, from the guides, not from a hand-written list (TBP-1348).** It finds the framework from the Bridge package in `package.json` (else from the settings the env files set), picks the version line as `bridge guide` does, and checks the settings in that line's `about.json`: each missing one says how to get it (the issuer, `bridge key code` for the app key, a secret to generate locally, a value from the dashboard), never asking for a key. An optional setting, one needed only for server-side rendering, or one kept in a source file is a note, never an error. A 0.x package is named as the error (`PLUGIN_ON_OLD_LINE`); 0.x settings left in a 1.x project are a warning (`OLD_PLUGIN_SETTINGS`). `--url <address>` fills the line's app addresses and names any the app has not registered; an address about.json marks with a `when` (such as Angular's server-rendering sign-in return) is a note naming the condition, never an error. `--framework` takes every guide framework. Without the network, the app's own checks still run and the answer says what was not checked. `APP_ID_MISMATCH`, `BASE_URL_MISMATCH` and the 0.x callback-variable checks are gone: no 1.x package reads those settings.
+- `bridge flag init` takes its frameworks from the guides and installs the package of the project's line (`@<tag>`); its next steps no longer end with a check.
+
+## [1.0.0-alpha.17] - 2026-12-17
+
+### Changed
+
+- **A framework guide is the one of the project's version line, as Bridge's MCP server picks it (TBP-1348).** `bridge guide <framework> [feature]`, `bridge guide flags|billing --framework <name>` and the journeys with `--framework` read the installed version of the framework's package (`node_modules`, else `package.json`; `--project <dir>`, or `--installed <version>`). Its major picks the line: `v1/<package folder>/` in the guides for 1.x, the frozen 0.x guides on the plugin's own `main` for 0.x (with a note saying what to install to use the new Bridge). With nothing installed, the line of the version npm's `alpha` tag points to. The line's `about.json` says which topics it has and the version a topic needs: an older installed package is told to upgrade first. `--json` adds `package`, `line`, `version` and, with nothing installed, `install`. `react`, `nextjs`, `angular` and `express` are read like every other framework: the hand-written list of frameworks with no 1.0 plugin, and its note, are gone. `bridge guide list` shows each framework's package, line, version and topics instead of `noPluginYet`.
+
+### Removed
+
+- **No after-the-fact checks in the journeys.** `bridge guide add-paid-plan`, `add-feature-flag` and `verify-setup` no longer list terminal and browser checks, the verify rule, the Heads up rule or the gate check; `add-login` tells the developer where to sign in instead of asking them to prove it. `bridge check gates` stays a command, in `--help`, for a developer who wants it; no guide points to it.
+
+## [1.0.0-alpha.16] - 2026-12-17
+
+### Added
+
+- **`bridge key code [--name <name>]` and `bridge key save --code <code> [--file <path>] [--replace] [--dir <path>]`: an app key into the project without anyone seeing it.** `key code` asks Bridge for a one-time code (it works once, for 5 minutes, and needs a recent sign-in) and answers `{ code, expiresInSeconds, command, instruction }`, the same answer the MCP tool `create_integration_key_code` gives an assistant. `command` is the exact command to run in the project's root folder: `npx @nebulr-group/bridge-cli@<exact version> key save --code <code> --server <bridge>`. `key save` swaps the code for an app key, which Bridge makes only then, with what a working integration needs (Bridge decides; nothing app-wide or admin), and writes it as `BRIDGE_APP_KEY` into the framework's env file: `.env.local` for Next.js, `.env` for SvelteKit, NestJS and Express, or `--file`. The file is written readable only by its owner (0600) and added to `.gitignore` when git would not ignore it (the command says so). A file git tracks, a symlink, a file outside the project and a different key already in the file (without `--replace`) are refused before the code is spent, so the code still works. It prints only `saved`; the key is never in its output or its errors. A code used a second time is refused, and Bridge revokes the key the first use made. The key shows in the key list as saved by the CLI. Needs a Bridge server with the key code routes.
+
+## [1.0.0-alpha.15] - 2026-12-10
+
+### Changed
+
+- **`bridge app setup` declares the issuer and `BRIDGE_APP_KEY` in `src/env.ts` on SvelteKit 3 (TBP-1288).** SvelteKit 3 reads an environment variable only once the app declares it, so without the declaration the server's app key read as empty and every token check was refused. On a SvelteKit 3 project (the installed `@sveltejs/kit`, else the range in `package.json`), setup writes `src/env.ts` (`src/env.js` without a `tsconfig.json`), or adds the missing names to the file's `defineEnvVars({ ... })`, keeping everything else: the issuer's variable as `{ public: true }` and the key as `{ schema: (value) => value }`, read when the app starts so a build needs no secret. A file without that call is left alone, and setup prints the lines to add. The key's value is never written; setup says to make one with `bridge key create` and keep it in the server's secrets. The result has `envDeclarations: { file, status, added }` on SvelteKit 3. SvelteKit 2 projects are unchanged.
+
+## [1.0.0-alpha.14] - 2026-12-10
+
+### Changed
+
+- **The CLI's version comes with each call (TBP-1257).** Every call with the developer's token or an app key sends `Bridge-Client: bridge-cli/<version>`, and Bridge shows it on the app the command acts on. The separate report (`POST /v2/app-registry/apps/{appId}/packages-seen`, once per command) is gone, with its switch `BRIDGE_NO_PACKAGE_SEEN`: Bridge removed that route. Information only; Bridge never decides on it.
+- **The MCP guide and `bridge check mcp`'s hint pass `appKey` to `bridgeMcpGuard`**, which auth-core now needs: the guard reads the app's revocation list with it (TBP-1257).
+
+## [1.0.0-alpha.13] - 2026-12-09
+
+### Added
+
+- **`bridge app native-apps` and `bridge app native-apps files [--out <dir>]` (TBP-1247).** Lists the app's registered iPhone and Android apps and the passkey domain, and prints the apple-app-site-association and assetlinks.json files Bridge writes for them (or writes them under `<dir>/.well-known/`), so the apps can use the app's passkeys. With Bridge's SvelteKit plugin the files are served for you; otherwise host them over https with no redirect as application/json.
+
+## [1.0.0-alpha.12] - 2026-12-08
+
+### Added
+
+- **`bridge auth providers set apple --bundle-id <id>` (TBP-860).** Lists the iPhone app bundle IDs that may use Apple's own sign-in sheet (repeatable, up to 10); given alone it changes only the bundle IDs and keeps the key.
+
+## [1.0.0-alpha.11] - 2026-12-08
+
+### Changed
+
+- **Key and plan help name the privilege a server key needs (TBP-1211).** `bridge key create`, `bridge plan limit set` and the billing commands say that the server enforces limits with a key holding `billing.usage:write`, and point to `bridge guide billing`.
+- **A plan, product, metric or tax key the app does not have is named (TBP-1206).** Instead of a bare `Not Found`, `bridge plan limit set enterprise seats=10` (and every other plan, product, metric and tax command) answers `No plan "enterprise" in this app. See its plans with: bridge plan list`. The code stays `not-found` and the status 404.
+
+### Fixed
+
+- **Plan limits keep their policy (TBP-1213).** `bridge plan limit set`, `plan create|update --limit` and `plan apply` sent limits without saying whether each is a hard stop or metered, so Billing took them as hard and refused them on a plan with a usage price for that metric. Now a limit the plan has keeps its policy, and a new one is hard unless metered is asked for: **`--metered`** or **`--hard`** on `plan limit set` (`--hard` switches a metered limit back), `"api.calls=10000 metered"` (or `hard`) in `--limit`, and `"policy"` in `plan apply`'s file. A hard limit on a metric the plan charges per unit is refused before anything is written, with the command that makes it metered.
+
+## [1.0.0-alpha.10] - 2026-12-07
+
+### Added
+
+- **`bridge workspace deal get|set|remove`**: a workspace's deal, its own prices, discounts and limits, and whether it pays by invoice (TBP-846, TBP-838).
+- **`bridge workspace billing-details get|set`** (`--name`, `--tax-id`, …) and **`bridge workspace invoices list|issued|paid`**: the buyer on the workspace's invoices and each billing period's invoice basis (TBP-1015).
+- **`bridge billing product usage-price set|remove`**: an add-on's usage price, billed on its own metered line (TBP-819). `bridge plan limit set` refuses an empty value (TBP-276).
+- **`bridge tenant create --plan <key> | --no-plan`** sends the plan the workspace starts on with its creation (TBP-844).
+- **`bridge app traffic-limit set|clear|list`**, for Bridge's operators: an app's traffic limit per minute (TBP-86).
+- **`bridge billing settings --free-per-person <n|none>`**: how many free plans or trials one person gets in the app (TBP-881).
+
+## [1.0.0-alpha.9] - 2026-12-07
+
+### Added
+
+- **`bridge auth terms-line [on|off]`** switches sign-up's terms line ("By continuing you accept the Terms of Service and Privacy Policy", on by default) on or off; with no state it shows it. The answer says whether the line is shown at all: only with real Terms of Service and Privacy Policy links, which `bridge app update --terms-of-service <url> --privacy-policy <url>` sets, and it says so while one is missing or a placeholder. `bridge auth config` shows `termsLine`. Needs a Bridge server with the terms line.
+
+### Fixed
+
+- **`bridge guide` reads every guide live from one public place.** The guides now live on the `guides` branch of this repository (only guides, `v1/` for the 1.0 line), and every `bridge guide` command reads them from there, so a guide fix is live at once with no release (see Guides in the README). `bridge guide mcp-and-cli`, the masters, `orientation`, `mechanisms`, `fit-together`, `integration-success`, every decision guide, the coverage in `bridge guide list` and `bridge guide javascript` no longer say "unavailable" or "not written yet": the `v1` branches they were read from did not have them. Without the network the command says plainly that Bridge's guides could not be reached.
+
+## [1.0.0-alpha.8] - 2026-11-30
+
+### Added
+
+- **The app's user fields.** `bridge auth user-fields list|add|set|remove`: the built-in fields (off, optional, required at sign-up) and the app's own; `bridge auth sign-in-with email|username`.
+- **The app's sent emails.** `bridge email list` (what was sent and what happened, with filters) and `bridge email unblock <address>`.
+- A command on an app tells Bridge the CLI's version, once, for the app's command center.
+
+## [1.0.0-alpha.7] - 2026-11-30
+
+### Added
+
+- **Password rules.** `bridge auth password-policy` now sets the real password rules: `--preset basic|recommended|strict|compliance|custom`, and for custom `--min-length` (8 to 128), `--require-upper`, `--require-lower`, `--require-digit`, `--require-symbol`, `--block-email`, `--block-common` and `--block-app-name`. The answer shows the NIST badge, the common-password list's date and production's floor. `auth config` shows them too.
+- **`bridge auth token-lifetime`** sets the token and session lifetimes (`--access-token-ttl`, `--refresh-token-ttl`, `--session-idle-ttl`).
+- **Social providers.** `bridge auth providers set <google|linkedin|microsoft|github|facebook> --client-id --client-secret [--enable]` saves a provider's credentials and prints the exact return address to register. Microsoft takes `--who-can-sign-in any|work|personal|directory` (`--directory <id or domain>`) and `--secret-expires-at`. `auth providers list` and `auth methods list` show each provider's real state, and `auth methods enable|disable` switches a provider whose credentials are saved. It says "Microsoft", never "Azure AD".
+- **A user's passkeys.** `bridge user passkeys list <email>` and `bridge user passkeys remove <email> <passkeyId>` (`--dry-run`, `--yes`), for the app's admins.
+- **Sign-in with a short code.** `bridge auth login --device` on a machine without a browser (SSH, a container): it prints an address and a code such as `WDJB-MJHT`; open it on any other device, enter the code and approve on the dashboard (delete off unless ticked). The CLI polls until then (honouring Bridge's interval and `slow_down`), says when the sign-in was not approved or the code expired, and keeps the session as the browser sign-in does. `bridge auth login` suggests `--device` when no browser can be opened. Scripts and CI keep using an app key (`BRIDGE_APP_KEY`).
+- **Assistants and CLI.** `bridge app tools` shows which AI assistants may connect to your app's MCP endpoints and whether your CLI may sign in with a short code; `bridge app tools set --any-assistant on|off --assistant <id>... --short-code on|off` changes them (switching short codes on warns about device code phishing). `bridge app mcp list|add|remove <url>` keeps the extra MCP endpoints on other domains. An older Bridge says it has no such settings.
+- **A user's connected tools.** `bridge user connections <email|id>`, `bridge user disconnect <email|id> [<id>|--all]` and `bridge user sign-out-everywhere <email|id>` (`--dry-run`, `--yes`), for the app's admins. `users` is the same group.
+- **`bridge check mcp`** lists an MCP endpoint over HTTP (the MCP SDK's HTTP transports, a `/mcp` route) that has no Bridge guard in MCP mode (`bridgeMcpGuard`, `bridgeMcpMiddleware` or `mode: 'mcp'`), and exits 1 while one is left.
+- **`bridge guide mcp-and-cli`**: protect your MCP endpoint and add sign-in to your own CLI with auth-core.
+- **The CLI says when a newer version is out, and `bridge update` updates it.** At most once a day, the CLI asks npm in the background which version is newest on your line (`alpha` for an alpha, `latest` for a stable version) and, when it is newer, says so on stderr after the command: `A newer Bridge CLI is out: 1.0.0-alpha.7 (you have 1.0.0-alpha.6). Run: bridge update`. stdout and the exit code stay the command's; a slow or unreachable registry prints nothing and delays nothing. `BRIDGE_NO_UPDATE_NOTICE=true` switches it off. `bridge update` runs the package manager that installed the CLI globally (npm, pnpm, yarn or bun) on the same line, after asking; without a terminal it prints the command, or runs it with `--yes`. Through npx or as a project dependency it prints the command to run.
+
+### Changed
+
+- **`auth password-policy --access-token-ttl/--refresh-token-ttl` moved** to `bridge auth token-lifetime`. For one release `password-policy` still takes them, sets them and says they moved.
+- **`bridge guide` teaches the 1.0 plugins.** It reads the guides of the 1.0 line (each repository's `v1` branch) and never falls back to the 0.x text: the shared guides (`bridge guide`, `flags`, `billing`, `mechanisms`, `orientation`, `fit-together`, `integration-success`, `decision <domain>`) are written for CLI 1.0 commands and the 1.0 plugins, and `bridge guide svelte` and `bridge guide nestjs` read those plugins' 1.0 guides. `bridge guide javascript` (and `javascript server`) is auth-core, for any other JavaScript app. React, Next.js, Angular and Express have no 1.0 plugin yet: their guide commands say so plainly instead of printing a 0.x guide. `BRIDGE_GUIDES_BASE_URL` reads the guides from another place laid out the same way (unset: GitHub, as before).
+- **The paid-plan and flag journeys split their checks** into terminal checks any assistant can run and browser checks, which go to the developer as a numbered list when the assistant has no browser, with a "Heads up: not verified in a browser" line instead of the success banner.
+
 ## [1.0.0-alpha.6] - Unreleased
 
 ### Changed
@@ -12,6 +182,8 @@
 
 - **A line before every command says which server and app it acts on.** `bridge: acting on app Demo (<id>) · https://api.example.com · app from --app, server from BRIDGE_SERVER` goes to stderr, so stdout stays the result alone and a write never lands on another app unannounced. `BRIDGE_NO_BANNER=true` silences it.
 - **The 0.x commands that returned:** `tenant` (list, get, create, update, set-plan, delete), `user` (list, get, invite, update, remove), `token` (list, create, revoke), `role set-default`, `branding get|update`, `event list`, `auth methods list|enable|disable`, `auth config`, `auth password-policy`, `flag toggle`, `flag schedule set|clear|list`, `flag export`, `flag import`, `setup communication`, `setup status`, `info app|auth-config|flags|plans|roles`, `doctor` (also `diagnose`: checks a project's env files against the app), `event auth-attempts`, `flag eval` (worked out on your machine from the flag's rule and the app's segments; `regex` uses the JavaScript engine), `flag init` and `guide` (read from Bridge's public repositories, so it needs the network). Each acts on the version 2 routes; `tenant`, `user` and `token` are the 0.x forms of `workspace`, `member` and `key`.
+- **Login security.** `user suspend|resume|suspension` (suspend across the app with a reason; read who, when and why), `domain list|block|unblock` (the app's blocked email domains, with how many people are on a domain before it is blocked and `--suspend-existing`; `--workspace <id>` for one workspace's own list), `workspace limit [number|none]` (workspaces one person can create), `auth sign-up-protection [off|watch|block]`, `auth flagged-sign-ups`, `auth leaked-passwords [warn|refuse]` and `auth admin-notices [on|off]`. Each without a value shows the setting. Acts with your sign-in.
+- **"Your app" and the mode.** `bridge app main` shows the main address and moves it (a move to another domain says how many passkeys stop working and needs `--confirm-passkeys`), `bridge app sign-in` shows and sets where users sign in and the paths under Advanced, `bridge app mode` shows development or production with the rules production keeps on (the password rule reads "Checked when users sign in" when Bridge cannot say) and switches it with `--yes`, with the number of users who must choose a new password. `bridge app create` takes `--mode` and `--main`.
 - **`--dry-run` on deletes.** `flag delete`, `plan delete`, `tenant delete`, `user remove` and `token revoke` say what they would do and change nothing. A delete without `--dry-run` needs `--yes`.
 
 ### Changed

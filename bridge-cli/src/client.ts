@@ -23,11 +23,22 @@ export interface KeyCallOptions extends CallOptions {
  * from the issuer's metadata plus the route's path.
  */
 export class BridgeClient {
+  /**
+   * @param client The CLI's `Bridge-Client` header, `bridge-cli/<version>`: sent with every call that carries a
+   *   credential (the developer's token or an app key), so the command center of the app a command acts on shows the
+   *   CLI's version. Information only; Bridge never decides on it.
+   */
   constructor(
     readonly discovery: Discovery,
     private readonly fetchFn: Fetch,
     readonly sessions: Sessions,
+    private readonly client?: string,
   ) {}
+
+  /** `Bridge-Client`, when the CLI knows its version. */
+  private clientHeader(): Record<string, string> {
+    return this.client === undefined ? {} : { 'bridge-client': this.client };
+  }
 
   url(name: RouteName, params: Readonly<Record<string, string>> = {}, query: Readonly<Record<string, string | undefined>> = {}): string {
     const route = ROUTES[name];
@@ -44,7 +55,7 @@ export class BridgeClient {
       call<T>(this.fetchFn, {
         method: route.method,
         url: this.url(name, options.params, options.query),
-        headers: { ...options.headers, authorization: `Bearer ${token}` },
+        headers: { ...options.headers, ...this.clientHeader(), authorization: `Bearer ${token}` },
         body: options.body,
       });
     try {
@@ -67,6 +78,7 @@ export class BridgeClient {
       url: this.url(name, options.params, options.query),
       headers: {
         ...options.headers,
+        ...this.clientHeader(),
         'x-api-key': key,
         ...(options.workspace === undefined ? {} : { 'bridge-workspace': options.workspace }),
       },

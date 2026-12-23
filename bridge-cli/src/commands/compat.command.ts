@@ -1,5 +1,6 @@
 import type { Command } from 'commander';
-import { appInvites, members, roles, workspaces, type InviteFields, type Workspace } from '../api/accounts.js';
+import { appInvites, members, NO_PLAN, roles, workspaces, type InviteFields, type Workspace } from '../api/accounts.js';
+import { plans } from '../api/billing.js';
 import type { Door } from '../api/door.js';
 import type { BridgeClient } from '../client.js';
 import { keys } from '../api/keys.js';
@@ -72,20 +73,24 @@ export function registerCompatCommands(program: Command, deps: Deps): void {
     .description('Create a workspace; its owner is invited by email')
     .requiredOption('--owner-email <email>', 'The email of the person who will own it')
     .option('--name <name>', 'The tenant\'s name')
-    .option('--plan <plan>', 'A plan key to put it on')
+    .option('--plan <plan>', 'A plan key it starts on at once, with no payment asked (default: the app\'s plan at signup)')
+    .option('--no-plan', 'Start it with no plan at all, not even the app\'s plan at signup')
     .option('--locale <locale>', 'Its language (ISO 639-1)')
     .action(
-      action(deps, async (ctx, opts: { ownerEmail: string; name?: string; plan?: string; locale?: string }) => {
+      // commander gives `plan: false` for --no-plan, a string for --plan <key>, and true for neither.
+      action(deps, async (ctx, opts: { ownerEmail: string; name?: string; plan?: string | boolean; locale?: string }) => {
         const { c, appId } = await ctx.forApp();
-        const made = await workspaces.create(c, appId, { owner: { email: opts.ownerEmail }, ...(opts.name === undefined ? {} : { name: opts.name }), ...(opts.locale === undefined ? {} : { locale: opts.locale }) });
-        if (opts.plan === undefined) return ctx.io.result(made);
-        // The tenant stays made if the plan is refused, and the answer says so.
-        try {
-          await workspaces.setPlan(c, appId, made.id, { plan: opts.plan });
-          ctx.io.result({ ...made, plan: opts.plan });
-        } catch (error) {
-          ctx.io.result({ ...made, plan: null, planNote: `The tenant was created, but putting it on plan "${opts.plan}" failed: ${error instanceof Error ? error.message : String(error)} Use \`bridge tenant set-plan\`.` });
-        }
+        const plan = opts.plan === false ? NO_PLAN : typeof opts.plan === 'string' ? opts.plan : undefined;
+        // The plan goes with the creation, so Billing starts the workspace on it in one step; a key the app does not
+        // have is refused first, so nothing is made.
+        if (plan !== undefined && plan !== NO_PLAN) await plans.get(c, appId, plan);
+        const made = await workspaces.create(c, appId, {
+          owner: { email: opts.ownerEmail },
+          ...(opts.name === undefined ? {} : { name: opts.name }),
+          ...(opts.locale === undefined ? {} : { locale: opts.locale }),
+          ...(plan === undefined ? {} : { plan }),
+        });
+        ctx.io.result(plan === undefined ? made : { ...made, plan: plan === NO_PLAN ? null : plan });
       }),
     );
   tenant
