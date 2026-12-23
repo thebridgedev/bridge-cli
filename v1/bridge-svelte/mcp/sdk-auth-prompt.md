@@ -4,7 +4,7 @@ You are adding sign-in to a SvelteKit app with `@nebulr-group/bridge-svelte` 1.0
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** Who may see a page, a link or a button is a flag's rule (a privilege, a plan feature or a rollout), and it can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. Signed in or not is the one thing the route rules decide themselves (`public: true`). The browser shows or hides; your server checks the token on every call (`bridgeHandle` from `@nebulr-group/bridge-svelte/server`).
+**Every gate is best made a feature flag.** Who may see a page, a link or a button is a flag's rule (a privilege, a plan feature or a rollout), and it can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges). Signed in or not is the one thing the route rules decide themselves (`public: true`). The browser shows or hides; your server checks the token on every call (`bridgeHandle` from `@nebulr-group/bridge-svelte/server`).
 
 ## Before you start: the app's settings in Bridge
 
