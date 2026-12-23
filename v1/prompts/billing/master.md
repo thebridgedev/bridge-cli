@@ -69,7 +69,19 @@ Wait for confirmation before proceeding.
 
 ## Step 3 — Understand the pricing model
 
-Ask the developer to describe their pricing in plain language:
+**Which plans? Ask when the developer has not said.** A request like "We want to set up Billing in this app with The Bridge" names no plans. When the developer described none and the app has no plans yet (`bridge plan list`, MCP `list_plans`, returns none), offer two ways in, in these words, and wait for the answer:
+
+```
+Just getting started and testing? I can create an example Free and Pro plan for you.
+Or describe your plans and I'll set them up.
+```
+
+- **The example** is two plans and nothing else: `free`, named "Free", 0 EUR a month; `pro`, named "Pro", 19 EUR a month, no trial. No limits, no features. Choosing it is the confirmation: say in one line which two plans you will create, then go to Step 3b and create them as "The example plans" shows.
+- **Their own plans:** ask them to describe them, as below.
+
+When the developer already described their plans, skip the question. When the app already has plans, show them (`bridge plan list`) and ask what to change; do not offer the example.
+
+For their own plans, ask the developer to describe their pricing in plain language:
 
 > "Describe your plans: names, prices, and what each plan includes or limits. For example: 'Free with 3 projects. Pro at 29 USD a month or 290 a year, with 50 projects and analytics, and a 14-day trial.'"
 
@@ -126,7 +138,20 @@ bridge stripe connect --publishable-key pk_test_…
 
 Never ask for a key; if they paste one into the chat, don't use it. Go on once Stripe shows as connected.
 
-Then the metrics, and each plan in one command, from the confirmed tables:
+### The example plans
+
+When the developer chose the example, Stripe is connected with its test keys (`sk_test_…`, `pk_test_…`; `bridge stripe connect` refuses a live key unless `--live` is given): Stripe's test card pays only in test mode. Create exactly these two plans, nothing else (no metrics, limits or features, so no app key either), then go to Step 4:
+
+```bash
+bridge plan create free --name Free --price "0 EUR/month"
+bridge plan create pro --name Pro --price "19 EUR/month" --no-trial
+```
+
+(MCP: `create_plan` with `key: "free"`, `name: "Free"`, `amount: 0`, `interval: "month"`, `currency: "EUR"`; then `create_plan` with `key: "pro"`, `name: "Pro"`, `amount: 19`, `interval: "month"`, `currency: "EUR"`, `trial: false`.) A plan priced 0 needs no trial decision; a paid one does, and `--no-trial` (MCP `trial: false`) is the example's. Give the free plan its currency on MCP too: `create_plan` saves a price with no currency in USD.
+
+### Their own plans
+
+The metrics, and each plan in one command, from the confirmed tables:
 
 ```bash
 bridge metric set projects --kind gauge --name "Projects"
@@ -185,6 +210,20 @@ A signed-in workspace whose plan does not allow using the app is sent to the pla
 - **When a step did not go through** (the build or an install failed, say), the first line is a "Heads up:" line naming it, then the banner.
 - Fill every `[placeholder]` by the guide's substitution rules: the plan keys, the subscription route, the paywall, the plan limits and where each is enforced. Count `[footprint]` from your record of each edit, never estimate; pick `[see-every-change]` from the git state you noted in Step 1; give each line of `[what-i-changed]` its size in changes. Plans, prices and Stripe settings made through the CLI or MCP are app settings, not code
 - Output MESSAGE 2 only: never the `WHICH MESSAGE TO SHOW` part, the MESSAGE headings or the substitution guide
+
+### What you should see
+
+When the example plans were made, put these steps right below Step 5's success message. They hold for SvelteKit, React, Next.js and Angular alike: each serves the same subscription pages (`BridgeBillingRoutes`, under `/subscription` unless `billing.base` moved them).
+
+1. Start the app, open it in the browser, and sign in (or sign up).
+2. A new workspace has no plan yet, so the paywall shows "Choose a plan" (`/subscription/plan`). With the paywall turned off, open `/subscription` instead.
+3. Click "Choose Pro" ("Upgrade to Pro" on a workspace already on Free). Stripe's checkout opens.
+4. Pay with the test card `4242 4242 4242 4242`, any future expiry date, any CVC, any name and postcode.
+5. Stripe sends you back to the app's subscription page (`/subscription`; the return address in `bridge billing settings` wins when one is set). It says "You're on Pro now", and Current plan shows Pro.
+
+If "Choose Pro" says "Changing the plan is not available right now", the checkout was refused: the browser console says why (`[bridge] The checkout could not start. …`), and so does the app's event log (`bridge event list`, `billing.checkout_refused`). On a development app any `localhost` port is accepted; an app on its own domain needs that address among its browser origins (`bridge app address`).
+
+A backend on its own (NestJS, Express, another JavaScript server) has no pages, so there is nothing to click: say so, and give what can be checked instead (`bridge plan list` shows `free` and `pro`, `bridge stripe status` shows Stripe connected). Checkout needs a frontend: offer the per-framework billing guide for it. Once a workspace is on Pro, the backend's handlers that check `bridge-app-active` answer instead of refusing with `402`.
 
 ## Step 6 — Offer follow-on tracks
 
