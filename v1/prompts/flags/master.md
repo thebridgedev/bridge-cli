@@ -1,6 +1,6 @@
 # Bridge Feature Flags — Master Integration Prompt (1.0)
 
-You are integrating **Bridge feature flags** into a user's application, on the new Bridge and its 1.0 plugins: the flags-only path. No sign-in scaffolding beyond what flags need, no billing components. If the user also wants sign-in or billing, run `bridge guide` (the master) or `bridge guide billing` afterwards.
+You are integrating **Bridge feature flags** into a user's application, on the new Bridge and its 1.0 plugins: the flags-only path: the plugin's setup that flags run on and nothing more (the per-framework guide in Step 4 says what that is; in Next.js it is the sign-in setup's first three steps), no branding, billing or team components. Pages that were open before stay open. If the user also wants sign-in or billing, run `bridge guide` (the master) or `bridge guide billing` afterwards.
 
 > **The one rule for app code: every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
 
@@ -39,7 +39,9 @@ The server is where a gate is enforced: the backend plugin refuses the call (`40
 
 ## Step 0 — Sign in to Bridge
 
-Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebulr-group/bridge-cli@alpha …`) and run `bridge auth login`; the developer signs in and approves the CLI in the browser. `bridge auth whoami` says which app commands act on.
+Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebulr-group/bridge-cli@alpha …`) and run `bridge auth login` (the first time with `--server https://<the Bridge>`); the developer signs in and approves the CLI in the browser.
+
+**Then choose the app.** Every later command acts on one app, and a new login has none chosen (`bridge app get` answers "No app is chosen."). `bridge auth whoami` says which app, if any. If the developer already has the app for this project, `bridge app list` shows them and `bridge app use <id>` picks it; ask which one when there are several. Otherwise `bridge app create --name "<project name>"` makes one and chooses it. (MCP: `list_apps`, `use_app`, `create_app`.)
 
 **Connected through the Bridge MCP server instead?** Skip the login. Every CLI step has a tool:
 
@@ -109,7 +111,7 @@ bridge guide flags --framework <svelte|nestjs|nextjs|react|angular|express|javas
 
 Each per-framework guide covers: the install (nothing more when the plugin is already there for sign-in), where flags start, the helpers above with runnable code, flags for visitors, values other than on and off, and troubleshooting.
 
-**Which flag? Ask when the developer has not said.** A request like "We want to set up Feature flags in this app with The Bridge" names no flag. When the developer named none and the app has no flags of its own yet (`bridge flag list` shows only Bridge's standard `bridge-billing-manage`, `bridge-team-manage` and `bridge-app-active`, and the code reads no flag), offer two ways in, in these words, and wait for the answer:
+**Which flag? Ask when the developer has not said.** A request like "We want to set up Feature flags in this app with The Bridge" names no flag. When the developer named none and the app has no flags of its own yet (every key `bridge flag list` shows starts with `bridge-`: those are Bridge's standard flags, such as `bridge-billing-manage` and `bridge-team-manage`; and the code reads no flag), offer two ways in, in these words, and wait for the answer:
 
 ```
 Just want to try flags? I can create a demo banner for you.
@@ -210,7 +212,7 @@ bridge flag create analytics --when "bridge:billing.entitlement.analytics eq tru
 bridge flag create new-editor --when "tenant.id in <workspace id>" --rollout 25
 ```
 
-(MCP: `create_feature_flag` with the same rule.) Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key.
+(MCP: `create_feature_flag` with the same rule.) Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
 
 **Order:** frontend first, then backend.
 
