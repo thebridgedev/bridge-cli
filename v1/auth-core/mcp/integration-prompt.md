@@ -6,7 +6,7 @@ Before setting up flags, roles, plans or limits, read how they fit together: `br
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 Two things are not flags: **numbers** are plan limits (`bridge.quota(metric)` in the browser, a usage hold on the server), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -108,7 +108,7 @@ Which methods are on is the developer's decision (`bridge guide decision login`)
 ## 5. The session, sign-out, workspaces
 
 ```ts
-bridge.session.subscribe((s) => render(s)); // { status: 'loading' | 'signed-out' | 'signed-in', user, workspace }
+bridge.session.subscribe((s) => render(s)); // { status: 'loading' | 'signed-out' | 'signed-in', user, workspace: { id, standing, role, privileges } }
 bridge.on('signed-out', ({ reason }) => goTo('/sign-in')); // 'session-ended', 'access-removed', …
 await bridge.signOut();                      // here, in every tab, and at Bridge
 await bridge.workspaces.switch(workspaceId); // every tab follows
@@ -127,6 +127,8 @@ const stop = bridge.flags.subscribe(() => render());         // results change l
 ```
 
 A flag Bridge gave no result for gives your fallback. Results are fetched again when a flag changes (Live `flags.revision_changed`), when the person, workspace or session changes, and after a plan change. Create the flag and its rule with the developer's answer to "who should see it": `bridge flag create <key> --when "<attribute> <operator> <value>"` (MCP `create_feature_flag`); read `bridge guide flags` for the rule language.
+
+**Hints** are facts a rule can read (`betaEnrolled eq true`). Route hints come from `createBridge({ hints })`: fixed values or `({ workspace }) => hints`, called before the first flag load and again at each workspace switch (`workspace` is `{ id }`, or null for a visitor); route guards read `bridge.flags.forRoutes()`, the results route rules read: app hints only. `bridge.flags.setHints(hints)` is for things that change on a page, and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's own hints. Who the person is always comes from the token; keys starting with `bridge:` are left out.
 
 ## 7. Plans, checkout and plan limits
 

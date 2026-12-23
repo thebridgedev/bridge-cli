@@ -41,7 +41,7 @@ export async function handle(request: Request): Promise<Response> {
     if (error instanceof BridgeRefusal) return error.response();
     throw error;
   }
-  // actor: { kind, id, personId, workspaceId, sessionId, appId, standing }
+  // actor: { kind, id, personId, workspaceId, sessionId, appId, standing, email, role, privileges }
 }
 ```
 
@@ -52,7 +52,7 @@ export async function handle(request: Request): Promise<Response> {
 - `bridge.check(request)` is the same without throwing: `{ ok: true, actor }` or `{ ok: false, error }`.
 - **Revocation within seconds.** The server follows the app's revocation list: an ended session, a removed member or a revoked key is refused within seconds. For writes and sensitive actions pass `{ strict: true }` for a tighter limit (`strictLagMs`, 30 s by default).
 - **Writes in a workspace not in good standing.** For a write (any method but GET, HEAD, OPTIONS) by a signed-in person, a suspended workspace is refused with 403 (`workspace-not-active`) and one locked for payment with 402 (`billing-locked`); `error.problem` is the RFC 9457 body to send back. Pass `{ method }` when your request object has none.
-- **No roles in the Actor.** Gate with flags, never with a role or privilege list.
+- **Role and privileges in the Actor.** `actor.role` and `actor.privileges` come from the verified credential (a job and a key have no role), for display and your own choices (such as showing the role next to the person's name), never a security check on the page (the server always checks again); they change at the next token renewal (minutes), not at once. Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and it can be changed in the dashboard without a code change.
 - `actor.workspaceId` scopes the data the request may touch. Record-level permission ("only the author edits it") stays in your code.
 
 The low-level token checker is `@nebulr-group/bridge-auth-core/verifier`; you rarely need it.
@@ -70,6 +70,7 @@ const limit = flags.get('export-rows', 1000);
 - `forRequest` sends the caller's own credential and Bridge works out the results for it: rules on the person, the workspace, its plan and the key's privileges apply. A request with no credential, or one Bridge refuses or cannot answer, gets an empty set: every flag gives its fallback (gates fail closed).
 - An app key acting for a workspace names it: `bridge.flags.forRequest(request, {}, { workspace })`.
 - A public route (no one signed in): `bridge.flags.forVisitor(hints?)` gives only the flags marked public (`bridge flag create <key> --public`); `hints` are facts your server knows.
+- Hints a rule reads (`betaEnrolled eq true`) are facts the server looks up: `bridge.flags.forRequest(request, hints)`. Look them up once per request and cache per workspace. Who the person is always comes from the token; keys starting with `bridge:` are left out.
 - A flag the plan does not include: `flags.reason('exports').entitlement` names the plan feature, so you can answer with an upgrade offer.
 
 **How the server stays current.** It asks Bridge on each request, with the caller's credential, so a flag changed in the dashboard or with `bridge flag on|off|update` applies to the next request: there is nothing to refresh and no restart. `forVisitor` keeps an answer for `visitorFlagsTtlMs` (10 s by default; 0 asks every time). Browsers follow changes live (Live `flags.revision_changed`). Bridge sends no webhook when a flag changes, so do not build one: ask per request on the server, and let the browser client's Live updates redraw the page.

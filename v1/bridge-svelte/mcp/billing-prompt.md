@@ -6,7 +6,7 @@ You are adding **plans and payments** to a SvelteKit app with `@nebulr-group/bri
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** Whether someone gets a feature is a flag whose rule names the plan feature: `bridge:billing.entitlement.<feature> eq true`. App code never reads the plan, a plan feature, a role or a privilege list to decide what someone may see or do; the billing facts (plan name, trial end, usage) are for showing only.
+**Every gate is best made a feature flag.** Whether someone gets a feature is a flag whose rule names the plan feature: `bridge:billing.entitlement.<feature> eq true`. App code never reads the plan or a plan feature to decide what someone may see or do; the billing facts (plan name, trial end, usage) are for showing only.
 
 Two things are not gates: **numbers** are plan limits (below), and **permission on one specific record** stays in app code.
 
@@ -101,12 +101,11 @@ A page is a route rule `{ match: '/analytics', featureFlag: 'analytics', redirec
 The endpoint that creates the thing holds one unit first. `@nebulr-group/bridge-svelte/server` checks the caller; the server client on `event.locals.bridge.server` holds the unit. Both need the app key, `BRIDGE_APP_KEY`, never in a `PUBLIC_` variable. Get a one-time code with `bridge key code` (MCP: `create_integration_key_code`) and run the command it returns in the project's root folder: it writes `BRIDGE_APP_KEY` into `.env` (readable only by its owner, kept out of git) and prints only "saved". The key holds `billing.usage:write`, which holding and counting need. Never read or print it.
 
 ```ts
-// src/hooks.server.ts
-import { env } from '$env/dynamic/private';
-import { env as publicEnv } from '$env/dynamic/public';
+// src/hooks.server.ts (SSR on, as in `bridge guide svelte`; with SSR off, bridgeHandle({ rules })): the issuer and BRIDGE_APP_KEY come from .env
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ issuer: publicEnv.PUBLIC_BRIDGE_ISSUER, appKey: env.BRIDGE_APP_KEY });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
 ```ts
