@@ -4,7 +4,7 @@ You are adding The Bridge to a NestJS API with `@nebulr-group/bridge-nestjs` 1.0
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains "users:write"`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, `@RequireQuota` on the backend), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -17,7 +17,7 @@ In NestJS, an endpoint is `@RequireFlag('…')` on the handler (or a route rule 
 | You need | 1.0 |
 |---|---|
 | Settings | `BRIDGE_ISSUER` (required), `BRIDGE_APP_KEY` (required, server only: the module checks every token against the revocation list, which only the app key can read; it also counts usage and holds plan limits), `BRIDGE_WEBHOOK_SECRETS` (only if the app receives webhooks) |
-| Who is calling | `@CurrentActor()`: `{ kind, id, personId, workspaceId, sessionId, appId, standing, email, role, privileges }` (`role` and `privileges` for display and your own choices (such as showing the role next to the person's name), never a security check on the page (the server always checks again); they change at the next token renewal (minutes), not at once) |
+| Who is calling | `@CurrentActor()`: `{ kind, id, personId, workspaceId, sessionId, appId, standing, email, role, privileges }` (`role` and `privileges` for display and your own choices (such as showing the role next to the person's name), never a security check on the page: your server must check again (with a flag or the server Actor's privileges); they change at the next token renewal (minutes), not at once) |
 | A gate | `@RequireFlag('key')`, or a route rule with `featureFlag` |
 | A number | `@RequireQuota('metric')`, `@SyncQuota`, `BridgeQuotaService` |
 | "Count this" | `@Meter('metric')`, `BridgeService.count()` |

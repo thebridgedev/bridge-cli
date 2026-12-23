@@ -10,7 +10,7 @@ Every step below can be done with the Bridge MCP server or with the Bridge CLI 1
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` in the browser, a held unit on the server), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -126,7 +126,7 @@ function AccountArea() {
 | Signed in? | `useSignedIn()` |
 | The person | `useUser()` (`{ id, email, emailVerified }` or `null`), `useMe()` for the profile |
 | The workspace | `useWorkspace()` (`{ id, name, logo, role, standing }` or `null`), `useWorkspaces()` for the list |
-| The whole session | `useSession()` (`loading`, `signed-out` with a reason, `signed-in` with the user and workspace); its `workspace` is `{ id, standing, role, privileges }`: the person's role and privileges from the access token, for display and your own choices (such as showing the role next to the person's name), never a security check on the page (the server always checks again); they change at the next token renewal (minutes), not at once |
+| The whole session | `useSession()` (`loading`, `signed-out` with a reason, `signed-in` with the user and workspace); its `workspace` is `{ id, standing, role, privileges }`: the person's role and privileges from the access token, for display and your own choices (such as showing the role next to the person's name), never a security check on the page: your server must check again (with a flag or the server Actor's privileges); they change at the next token renewal (minutes), not at once |
 | Whether someone gets a feature | a flag: `<FeatureFlag flagKey>`, `useFlag(key)`, or a route rule with `featureFlag` (`bridge guide react feature-flags`) |
 | How much of a limit is left | `useQuota(metric)`, `<QuotaGate metric>` (`bridge guide react billing`) |
 | Any store by name | `useStore(store)` (`session`, `flags`, `billing`, `usage`, …) |
