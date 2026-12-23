@@ -10,11 +10,11 @@ Features should be controlled with feature flags. A flag can switch a route, an 
 
 - **Is it on for them? A flag.** The flag is the stable place in code; the *reasons* live in its rule and change as the business does: 10% of people today, "the plan includes it" tomorrow, one named customer as an exception next month. Each of those is a rule edit, not new code.
 - **Does a plan sell it? The plan's features list, and the flag's rule reads it:** `bridge:billing.entitlement.<feature> eq true`. The rule never names plans, so changing what Pro includes is one edit on the plan.
-- **Who is this person? A flag rule on a privilege** (preferred) **or a role.** The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
+- **Who is this person? A flag rule on a privilege** (preferred) **or a role.** Never a role check written into the app's code.
 - **How much do they get? A plan limit.** Numbers are not flags: see the **payments** guide.
 - **May they change this one record? The app's own code.** Only the app knows who owns what.
 
-**Every gate is best made a feature flag:** the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. A plan feature stays behind a flag; app code does not read the plan or a plan feature.
+**Every gate is best made a feature flag.** App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 ## Start from what is there
 

@@ -4,7 +4,7 @@ How an Express API on `@nebulr-group/bridge-express` 1.0 works with workspaces a
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** Who may manage the team is the standard flag `bridge-team-manage` (default rule: `bridge:privileges contains users:write`), or a flag of the app's own ruled on a privilege. App code never reads a role or a privilege list to decide what someone may do. Bridge checks every team change again on its side, so a person without the right is refused even if they reach the action another way.
+**Every gate is best made a feature flag.** Who may manage the team is the standard flag `bridge-team-manage` (default rule: `bridge:privileges contains users:write`), or a flag of the app's own ruled on a privilege. The Actor's `role` and `privileges` are for display and your own choices; the flag stays the gate, and its rule can be changed in the dashboard without a code change. Bridge checks every team change again on its side, so a person without the right is refused even if they reach the action another way.
 
 Two things are not gates and are not flags: **numbers** are plan limits (seats are one, counted by Bridge), and **permission on one specific record** stays in app code.
 
@@ -146,7 +146,7 @@ Flag changes are not webhooks: the server reads a caller's flags from Bridge on 
 
 ## Common mistakes
 
-- Reading a role or privilege in a handler to decide who may manage the team: gate with a flag instead.
+- Deciding who may manage the team from a role or privilege in a handler: use the standard flag `bridge-team-manage`, whose rule can be changed in the dashboard without a code change (the Actor's `role` and `privileges` are for display).
 - Taking the workspace id from the request body.
 - A global `express.json()` before the webhook route: the raw body is gone and every signature fails.
 - Handling a retried event id twice.
