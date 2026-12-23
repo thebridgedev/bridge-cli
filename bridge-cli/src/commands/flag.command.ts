@@ -85,7 +85,7 @@ function noteIfOff(ctx: Context, flag: Flag): void {
 }
 
 export function registerFlagCommands(program: Command, deps: Deps): void {
-  const flag = program.command('flag').description('Feature flags and their rules: every gate in app code is a flag');
+  const flag = program.command('flag').description('Feature flags and their rules: every gate is best made a feature flag');
 
   flag.command('list').description('The app\'s flags').action(
     action(deps, async (ctx) => {

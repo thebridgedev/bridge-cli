@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.27] - 2026-12-23
+
+### Changed
+
+- **Reading the signed-in person's role and privileges is no longer a finding of `bridge check gates`.** Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the app's owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. `check gates` still lists direct plan and plan-feature checks and removed gate APIs (`@RequireRole`, `protect({ role })`), with the flag to use instead.
+
 ## [1.0.0-alpha.26] - 2026-12-21
 
 ### Fixed
