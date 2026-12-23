@@ -228,3 +228,114 @@ describe('bridge key save', () => {
     expect(readFileSync(join(project, 'real', 'env'), 'utf8')).toBe('');
   });
 });
+
+describe('bridge key create writes the key to the project (TBP-1363)', () => {
+  const create = (...extra: string[]) => cli.run(['key', 'create', '--name', 'API server', '--dir', project, ...extra]);
+  const keyRequests = () => fake.requests.filter((r) => r.method === 'POST' && r.path.endsWith(`/apps/${appId}/keys`));
+
+  it('writes BRIDGE_APP_KEY to .env on SvelteKit, 0600, keeps the other lines, adds .gitignore, and never prints the key', async () => {
+    git('init', '-q');
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@nebulr-group/bridge-svelte': '1.0.0-alpha.48' } }));
+    writeFileSync(join(project, '.env'), 'PUBLIC_BRIDGE_ISSUER=https://bridge.test/identity-access/apps/x\n', { mode: 0o644 });
+    const done = await create();
+    expect(done.errors).toEqual([]);
+    const { key } = savedKey();
+    expect(envOf('.env')).toBe(`PUBLIC_BRIDGE_ISSUER=https://bridge.test/identity-access/apps/x\nBRIDGE_APP_KEY=${key}\n`);
+    expect(modeOf('.env')).toBe(0o600);
+    expect(execFileSync('git', ['check-ignore', '.env'], { cwd: project, encoding: 'utf8' }).trim()).toBe('.env');
+    expect(done.data).toMatchObject({ name: 'API server', envFile: '.env', variable: 'BRIDGE_APP_KEY' });
+    expect(done.data.key).toBeUndefined();
+    expect(done.infos).toContain('Added .env to .gitignore.');
+    expect(done.infos.some((line) => line.startsWith('Wrote the key to .env as BRIDGE_APP_KEY'))).toBe(true);
+    expect(done.output).not.toContain(savedKey().secret);
+  });
+
+  it('refuses a file that already has a key before any key is made; --replace replaces it', async () => {
+    writeFileSync(join(project, '.env'), 'BRIDGE_APP_KEY=bk.old.k.s\n');
+    const refused = await create();
+    expect(refused.error).toMatchObject({ code: 'conflict' });
+    expect(String(refused.error?.['message'])).toContain('No key was made');
+    expect(keyRequests()).toEqual([]);
+    expect(envOf('.env')).toBe('BRIDGE_APP_KEY=bk.old.k.s\n');
+    const replaced = await create('--replace');
+    expect(replaced.errors).toEqual([]);
+    expect(envOf('.env')).toBe(`BRIDGE_APP_KEY=${savedKey().key}\n`);
+  });
+
+  it('refuses a file git tracks before any key is made', async () => {
+    writeFileSync(join(project, '.env'), 'OTHER=1\n');
+    git('init', '-q');
+    git('-c', 'user.email=t@example.com', '-c', 'user.name=t', 'add', '.env');
+    const refused = await create();
+    expect(refused.error).toMatchObject({ code: 'forbidden' });
+    expect(String(refused.error?.['message'])).toContain('git tracks .env');
+    expect(String(refused.error?.['message'])).toContain('No key was made');
+    expect(keyRequests()).toEqual([]);
+  });
+
+  it('writes .env.local on Next.js, or the --file given', async () => {
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { next: '16.0.0' } }));
+    expect((await create()).data.envFile).toBe('.env.local');
+    expect(envOf('.env.local')).toBe(`BRIDGE_APP_KEY=${savedKey().key}\n`);
+    expect((await create('--file', '.env.production.local')).data.envFile).toBe('.env.production.local');
+  });
+
+  it('writes BRIDGE_SESSION_SECRET too when SvelteKit builds pages on the server, never shown, never replaced; --session and --no-session decide', async () => {
+    writeFileSync(join(project, 'package.json'), JSON.stringify({ dependencies: { '@sveltejs/kit': '^2.0.0', '@nebulr-group/bridge-svelte': '1.0.0-alpha.48' } }));
+    const routes = join(project, 'src', 'routes');
+    mkdirSync(join(routes, 'api', 'items'), { recursive: true });
+    writeFileSync(join(routes, '+page.svelte'), '<h1>Home</h1>\n');
+    // A fresh starter (pages only) is not decided: no secret until the server session's files are there.
+    expect((await create('--no-file')).errors).toEqual([]);
+    writeFileSync(join(project, 'src', 'hooks.server.ts'), 'export const handle = undefined;\n');
+    const done = await create();
+    expect(done.errors).toEqual([]);
+    const written = /^BRIDGE_SESSION_SECRET=([A-Za-z0-9_-]{43})$/m.exec(envOf('.env'));
+    expect(written).not.toBeNull();
+    expect(done.output).not.toContain(written?.[1]);
+    expect(done.data).toMatchObject({ sessionSecret: 'written', variable: 'BRIDGE_APP_KEY' });
+    // A second key keeps the secret: replacing it would sign everyone out.
+    const again = await create('--replace');
+    expect(again.errors).toEqual([]);
+    expect(envOf('.env')).toContain(`BRIDGE_SESSION_SECRET=${written?.[1]}`);
+    expect(again.data).toMatchObject({ sessionSecret: 'kept' });
+    // --no-session: none.
+    writeFileSync(join(project, '.env'), '');
+    expect((await create('--no-session')).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // SSR off with its own +server routes: no session, whatever server files there are.
+    writeFileSync(join(routes, '+layout.ts'), 'export const ssr = false;\n');
+    writeFileSync(join(routes, 'api', 'items', '+server.ts'), 'export const GET = () => new Response();\n');
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // adapter-static: SSR off too.
+    rmSync(join(routes, '+layout.ts'));
+    writeFileSync(join(project, 'svelte.config.js'), "import adapter from '@sveltejs/adapter-static';\nexport default { kit: { adapter: adapter() } };\n");
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // An API only (no pages): no session, though hooks.server is there.
+    rmSync(join(project, 'svelte.config.js'));
+    rmSync(join(routes, '+page.svelte'));
+    writeFileSync(join(project, '.env'), '');
+    expect((await create()).errors).toEqual([]);
+    expect(envOf('.env')).not.toContain('BRIDGE_SESSION_SECRET');
+    // --session: one in any project; with --no-file refused before a key is made.
+    writeFileSync(join(project, '.env'), '');
+    expect((await create('--session')).errors).toEqual([]);
+    expect(envOf('.env')).toMatch(/^BRIDGE_SESSION_SECRET=[A-Za-z0-9_-]{43}$/m);
+    const before = keyRequests().length;
+    const refused = await create('--session', '--no-file');
+    expect(refused.error).toMatchObject({ code: 'invalid' });
+    expect(keyRequests().length).toBe(before);
+  });
+
+  it('--no-file shows the key once and writes nothing', async () => {
+    const shown = await create('--no-file');
+    expect(shown.errors).toEqual([]);
+    expect(shown.data.key).toBe(savedKey().key);
+    expect(shown.infos.join('\n')).toContain('shown this once');
+    expect(() => statSync(join(project, '.env'))).toThrow();
+  });
+});

@@ -55,7 +55,12 @@ export function declarationsFor(issuerVar: string, settings: readonly EnvSetting
   return out;
 }
 
-/** What a SvelteKit project runs on the server, from its files: `+server` routes are endpoints; `+page.server`, `+layout.server` and `hooks.server` server rendering. */
+/**
+ * What a SvelteKit project runs on the server, from its files. `server-rendering` (the server session, its sign-in return
+ * and its secret) only when SvelteKit builds its pages on the server ({@link rendersPagesOnServer}) and the app has a
+ * `+page.server`, `+layout.server` or `hooks.server` file; `server-endpoints` (the app key) for any of those or a
+ * `+server` route: with SSR off, or with no pages, they still check tokens, without a session.
+ */
 export async function serverUsesOf(projectDir: string): Promise<ServerUse[]> {
   const found = new Set<ServerUse>();
   const walk = async (dir: string, depth: number): Promise<void> => {
@@ -70,11 +75,51 @@ export async function serverUsesOf(projectDir: string): Promise<ServerUse[]> {
       if (entry.isDirectory()) {
         if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) await walk(join(dir, entry.name), depth + 1);
       } else if (/^\+server\.[cm]?[jt]s$/.test(entry.name)) found.add('server-endpoints');
-      else if (/^(\+page\.server|\+layout\.server|hooks\.server)\.[cm]?[jt]s$/.test(entry.name)) found.add('server-rendering');
+      else if (/^(\+page\.server|\+layout\.server|hooks\.server)\.[cm]?[jt]s$/.test(entry.name)) serverCode = true;
     }
   };
+  let serverCode = false;
   await walk(join(projectDir, 'src'), 0);
+  // The session only where SvelteKit builds the pages on the server and the app runs server code for them: a fresh
+  // starter (pages, nothing else yet) is not decided here, and SSR off or an API with no pages never is.
+  if (serverCode) found.add((await rendersPagesOnServer(projectDir)) ? 'server-rendering' : 'server-endpoints');
   return SERVER_USES.filter((each) => found.has(each));
+}
+
+/**
+ * Whether SvelteKit builds the project's pages on the server (SSR on), which is what decides the server session: it has
+ * pages (a `+page.svelte`), its root `+layout` does not say `export const ssr = false`, and it is not built with
+ * adapter-static. Server files alone decide nothing: an SSR-off app with `+server` routes, or an API with no pages, runs
+ * `bridgeHandle({ rules })` without the session.
+ */
+export async function rendersPagesOnServer(projectDir: string): Promise<boolean> {
+  const routes = join(projectDir, 'src', 'routes');
+  let pages = false;
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    if (pages || depth > 12) return;
+    let entries: import('node:fs').Dirent[];
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (entry.name !== 'node_modules' && !entry.name.startsWith('.')) await walk(join(dir, entry.name), depth + 1);
+      } else if (/^\+page(@[^.]*)?\.svelte$/.test(entry.name)) pages = true;
+    }
+  };
+  await walk(routes, 0);
+  if (!pages) return false;
+  for (const name of ['+layout.ts', '+layout.js']) {
+    const text = await readFile(join(routes, name), 'utf8').catch(() => '');
+    if (/export\s+const\s+ssr\s*(?::[^=]+)?=\s*false\b/.test(text)) return false;
+  }
+  for (const name of ['svelte.config.js', 'svelte.config.ts', 'svelte.config.mjs', 'vite.config.ts', 'vite.config.js', 'package.json']) {
+    const text = await readFile(join(projectDir, name), 'utf8').catch(() => '');
+    if (text.includes('@sveltejs/adapter-static')) return false;
+  }
+  return true;
 }
 
 /** The SvelteKit major a project uses: the installed one, else the one its package.json asks for; null for none. */

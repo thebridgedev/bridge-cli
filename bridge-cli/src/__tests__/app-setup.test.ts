@@ -272,6 +272,12 @@ describe('svelteKitMajor and withDeclarations', () => {
     expect(await serverUsesOf(project)).toEqual(['server-endpoints']);
     writeFileSync(join(project, 'src', 'routes', '+layout.server.ts'), '');
     expect(await serverUsesOf(project)).toEqual(['server-endpoints', 'server-rendering']);
+    // SSR decides the session, not the server files (TBP-1363): ssr = false, or no pages, runs none.
+    writeFileSync(join(project, 'src', 'routes', '+layout.ts'), 'export const ssr = false;\n');
+    expect(await serverUsesOf(project)).toEqual(['server-endpoints']);
+    rmSync(join(project, 'src', 'routes', '+layout.ts'));
+    rmSync(join(project, 'src', 'routes', '+page.svelte'));
+    expect(await serverUsesOf(project)).toEqual(['server-endpoints']);
   });
 
   it('indents like the file and never adds a name twice', () => {

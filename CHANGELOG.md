@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.27] - 2026-12-23
+
+### Changed
+
+- **Reading the signed-in person's role and privileges is no longer a finding of `bridge check gates`.** Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the app's owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. `check gates` still lists direct plan and plan-feature checks and removed gate APIs (`@RequireRole`, `protect({ role })`), with the flag to use instead.
+
+## [1.0.0-alpha.26] - 2026-12-21
+
+### Fixed
+
+- **SSR decides the server session, not server files (TBP-1363).** `bridge app setup` registered the session's sign-in return (`/auth/session/callback`) and, on SvelteKit 3, declared `BRIDGE_SESSION_SECRET` for any app with a `hooks.server`, `+layout.server` or `+page.server` file. Now that is only when SvelteKit builds the pages on the server: the app has pages, its root `+layout` does not say `ssr = false`, it is not built with adapter-static, and it has one of those files. An app with SSR off and its own API routes, or SvelteKit as an API with no pages, gets the app key only. `bridge key create` writes `BRIDGE_SESSION_SECRET` on the same rule (a fresh starter with pages only gets none until the session's files are there).
+
+## [1.0.0-alpha.25] - 2026-12-21
+
+### Changed
+
+- **`bridge key create` writes the key to your project (TBP-1363).** `bridge key create --name "API server"` writes the new key to `.env` as `BRIDGE_APP_KEY` (`.env.local` for Next.js, or `--file`), the way `bridge key save` does: the file readable only by you (0600), added to `.gitignore` when git would not ignore it, a file git tracks refused, and a key already in the file kept unless you pass `--replace`. Every refusal comes before the key is made. The key is no longer printed; the result names the file (`envFile`, `variable`). `--no-file` keeps the old way: no file, the key shown once, for a key that goes straight into a secrets store. `--dir` names the project's folder.
+- **`bridge key create` writes the session secret too.** In a SvelteKit app that builds its pages on the server (SSR on: it has pages, its root `+layout` does not say `ssr = false`, and it is not built with adapter-static) it also writes `BRIDGE_SESSION_SECRET` (32 random bytes, base64url), which `bridgeHandle({ session: true })` reads, when the file has none. It is never shown and never replaced (a new secret would sign everyone out). An SSR-off app (with or without its own `+server` routes) and an API with no pages get none. `--session` asks for it in any project, `--no-session` leaves it out; `--session` with `--no-file` is refused before a key is made.
+
 ## [1.0.0-alpha.24] - 2026-12-21
 
 ### Changed

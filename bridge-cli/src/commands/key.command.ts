@@ -5,7 +5,8 @@ import { CliError } from '../core/errors.js';
 import { call } from '../core/http.js';
 import { ROUTES } from '../core/routes.js';
 import { fillPath } from '../core/urls.js';
-import { planSave, writeKey } from '../setup/key-save.js';
+import { newSessionSecret, planSave, SESSION_SECRET_VAR, writeKey } from '../setup/key-save.js';
+import { serverUsesOf, svelteKitMajor } from '../setup/sveltekit-env.js';
 import { action, collect, type Deps } from './context.js';
 
 /** What the app's server does with its key, and the privilege each needs: shown on `bridge key create --help`. */
@@ -50,24 +51,64 @@ export function registerKeyCommands(program: Command, deps: Deps): void {
       }),
     );
 
-  key
+  const create = key
     .command('create')
-    .description('Make an app key. The secret is shown this once: put it in your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`')
-    .requiredOption('--name <name>', 'What the key is for, such as "production server"')
+    .description('Make an app key and write it into the project\'s env file as BRIDGE_APP_KEY: .env.local for Next.js, .env otherwise, as `bridge key save` writes it (readable only by you, added to .gitignore if git would not ignore it, refused if git tracks it). The key is not printed; with --no-file it is shown this once instead, for your server\'s secrets. Needs a recent sign-in. A server that counts usage or holds plan limits: --privilege billing.usage:write. Privileges are set when the key is made: to add one, make a new key and revoke the old one. See `bridge guide billing`. A SvelteKit app that builds its pages on the server (SSR on: pages, no `ssr = false` in the root +layout, not adapter-static, and a hooks.server, +layout.server or +page.server file) also gets BRIDGE_SESSION_SECRET when the file has none (32 random bytes, never shown, never replaced): --session asks for it in any project, --no-session leaves it out')
+    .requiredOption('--name <name>', 'What the key is for, such as "API server"')
     .option('--privilege <privilege>', PRIVILEGE_HELP, collect)
     .option('--expires-in-days <days>', 'Days until it expires, 1 to 365 (default 90)', days)
+    .option('--file <path>', 'The env file to write, in the project (default: .env.local for Next.js, .env otherwise)')
+    .option('--no-file', 'Write no file: show the key this once, to put in your server\'s secrets yourself')
+    .option('--replace', 'Replace a different BRIDGE_APP_KEY already in the file')
+    .option('--dir <path>', 'The project\'s root folder (default: here)')
+    .option('--session', 'Also write BRIDGE_SESSION_SECRET, the server session\'s secret, when the file has none (default: on for a SvelteKit app that builds its pages on the server)')
+    .option('--no-session', 'Write no BRIDGE_SESSION_SECRET')
     .action(
-      action(deps, async (ctx, opts: { name: string; privilege?: string[]; expiresInDays?: number }) => {
+      action(deps, async (ctx, opts: { name: string; privilege?: string[]; expiresInDays?: number; file?: string | false; replace?: boolean; dir?: string; session?: boolean }) => {
         const { c, appId } = await ctx.forApp();
+        // Everything that could refuse the file is checked before the key is made: a refusal makes no key.
+        const plan = opts.file === false ? null : await planSave(resolve(opts.dir ?? '.'), opts.file, 'No key was made.');
+        if (plan !== null && plan.hasKey && opts.replace !== true) {
+          throw new CliError('conflict', `${plan.name} already has a BRIDGE_APP_KEY. No key was made.`, {
+            hint: 'To replace it, run the same command with --replace; to only see a new key, --no-file.',
+          });
+        }
+        if (plan === null && opts.session === true) {
+          throw new CliError('invalid', '--session writes BRIDGE_SESSION_SECRET into the env file, and --no-file writes none. No key was made.', { hint: 'Leave out --no-file, or make the secret yourself (32 random bytes) and keep it in the server\'s secrets.' });
+        }
+        // The session secret: asked for, or a SvelteKit app that builds its pages on the server (its session needs one).
+        const projectDir = resolve(opts.dir ?? '.');
+        const wantsSession = plan !== null && (opts.session ?? ((await svelteKitMajor(projectDir)) !== null && (await serverUsesOf(projectDir)).includes('server-rendering')));
+        const sessionSecret = wantsSession && plan !== null && !plan.hasSessionSecret ? newSessionSecret() : null;
         const made = await keys.create(c, appId, {
           name: opts.name,
           ...(opts.privilege === undefined ? {} : { privileges: opts.privilege }),
           ...(opts.expiresInDays === undefined ? {} : { expiresInDays: opts.expiresInDays }),
         });
-        ctx.io.info('The key is shown this once. Keep it in your server\'s secrets, never in code or in a browser.');
-        ctx.io.result(made);
+        if (plan === null) {
+          ctx.io.info('The key is shown this once. Keep it in your server\'s secrets, never in code or in a browser.');
+          ctx.io.result(made);
+          return;
+        }
+        const { key: secret, ...listed } = made;
+        let gitignoreAdded: boolean;
+        try {
+          ({ gitignoreAdded } = await writeKey(plan, secret, sessionSecret === null ? [] : [[SESSION_SECRET_VAR, sessionSecret]]));
+        } catch (error) {
+          // The key is made: shown this once, so it is not lost. The error names the file, never the key.
+          ctx.io.info(`Could not write ${plan.name} (${error instanceof Error ? error.message : String(error)}). The key is shown this once: keep it in your server's secrets as BRIDGE_APP_KEY.`);
+          ctx.io.result(made);
+          return;
+        }
+        if (gitignoreAdded) ctx.io.info(`Added ${plan.name} to .gitignore.`);
+        ctx.io.info(`Wrote the key to ${plan.name} as BRIDGE_APP_KEY (not shown). Keep it on the server, never in a browser.`);
+        if (sessionSecret !== null) ctx.io.info(`Wrote a new session secret to ${plan.name} as ${SESSION_SECRET_VAR} (not shown): bridgeHandle({ session: true }) reads it. Production gets its own in the server's secrets.`);
+        else if (wantsSession) ctx.io.info(`Kept the ${SESSION_SECRET_VAR} already in ${plan.name}.`);
+        const session = sessionSecret !== null ? 'written' : wantsSession ? 'kept' : null;
+        ctx.io.result({ ...listed, envFile: plan.name, variable: 'BRIDGE_APP_KEY', ...(session === null ? {} : { sessionSecret: session }) });
       }),
     );
+  namesOptionsWhenUnknown(create);
 
   key
     .command('privileges')
