@@ -4,7 +4,7 @@ You are adding **team management** to a React app with `@nebulr-group/bridge-rea
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** Who may manage the team is the standard flag `bridge-team-manage` (default rule: `bridge:privileges contains users:write`); who may see the team page is a flag too. The workspace's `role` and the session's `workspace.role` and `workspace.privileges` are for display and your own choices; on the page they are never a security check: the server always checks again. Bridge checks every team change again on its side, so a person without the right is refused even if they reach the action another way, and the panel shows Bridge's reason.
+**Every gate is best made a feature flag.** Who may manage the team is the standard flag `bridge-team-manage` (default rule: `bridge:privileges contains users:write`); who may see the team page is a flag too. The workspace's `role` and the session's `workspace.role` and `workspace.privileges` are for display and your own choices; on the page they are never a security check: your server must check again (with a flag or the server Actor's privileges). Bridge checks every team change again on its side, so a person without the right is refused even if they reach the action another way, and the panel shows Bridge's reason.
 
 ## Decide first: roles are the developer's
 
