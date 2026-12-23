@@ -13,7 +13,7 @@ Who may do what inside a customer's workspace. A **role** (Owner, Admin, Editorâ
 | How much do they get (projects, seats, exports)? | the **plan** | payments |
 | May they change this one record? | the app's own code | â€” |
 
-Access by who someone is goes through a flag rule, never a role check written into the app's code: `privileges contains "reports:read"` keeps working when roles are renamed or reshuffled, and `user.role eq "ADMIN"` is for when the developer means the role itself. A role never stands in for a plan ("Pro users are Admins") and a plan never stands in for a role.
+Access by who someone is is best made a flag rule: `privileges contains "reports:read"` keeps working when roles are renamed or reshuffled, and `user.role eq "ADMIN"` is for when the developer means the role itself. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. A role never stands in for a plan ("Pro users are Admins") and a plan never stands in for a role.
 
 ## Start from what is there
 
@@ -40,7 +40,7 @@ Product questions. Ask, wait, never guess.
 
 - **Name privileges `resource:action`, lower-case: `projects:delete`, `invoices:approve`.** Reason: they read like the built-in ones and say exactly what they allow.
 - **Role keys in capitals: `EDITOR`, `VIEWER`.** Reason: a flag rule on `user.role` compares the key exactly as written.
-- **Control access with a flag rule on a privilege, never a role check in code.** Reason: roles get reshaped as the product grows; a privilege rule stays true, and the rule changes without a release.
+- **Control access with a flag rule on a privilege; read the role in code only for display or your own choices.** Reason: roles get reshaped as the product grows; a privilege rule stays true, and the rule changes without a release.
 - **Name the full privilege key in a rule** (`privileges contains "reports:read"`). Reason: a rule matches whole keys in the person's list, so `reports:read` does not match `reports:read-all`.
 - **Keep Owner as the one role with everything.** Never strip it: every workspace needs someone who can manage it.
 - **Make the lowest sensible role the default**, with `--default` when creating it or `bridge role set-default <ROLE>` for one that exists. Reason: a forgotten role on an invite then gives too little, not too much.
@@ -60,7 +60,7 @@ Product questions. Ask, wait, never guess.
 | Gate a route, endpoint or feature on a privilege | `create_feature_flag` (rule on `privileges`) | `bridge flag create reports --when "privileges contains reports:read"` |
 | Code for the framework | `get_integration_guide` (topic `feature-flags` or `team`) | `bridge guide flags --framework nestjs`, `bridge guide svelte team` |
 
-On the NestJS backend the flag goes on the handler: `@RequireFlag('reports')`, whose rule is `privileges contains "reports:read"`. A person without it gets `403 FEATURE_OFF`. An app key (`x-api-key`) passes the same gate when the rule matches the key's privileges. A hard-coded role check is never the answer.
+On the NestJS backend the flag goes on the handler: `@RequireFlag('reports')`, whose rule is `privileges contains "reports:read"`. A person without it gets `403 FEATURE_OFF`. An app key (`x-api-key`) passes the same gate when the rule matches the key's privileges. The gate is the flag, not a role check in the handler.
 
 Setting the default on one role clears it from the previous default.
 

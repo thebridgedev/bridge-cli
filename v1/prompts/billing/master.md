@@ -2,7 +2,7 @@
 
 You are integrating **Bridge billing** into a user's application, on the new Bridge and its 1.0 plugins: plans with prices and trials, Stripe Checkout, the subscription pages and the paywall, notices for trials and failed payments, and plan limits enforced on the server.
 
-> **The one rule for app code: every gate is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why (a privilege, a plan feature, a rollout). App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
+> **The rule for app code:** Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and the owner can change it in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. A plan feature stays behind a flag; app code does not read the plan or a plan feature. Numbers are plan limits, and permission on one specific record stays in app code. `bridge guide fit-together` has the whole rule.
 
 This prompt is framework-agnostic. It orchestrates discovery and the pricing model; the install commands and code live in the per-framework guides fetched in Step 4.
 
