@@ -117,7 +117,7 @@ describe('bridge check gates', () => {
     expect(report).toContain('src/a.ts:1  plan-name check');
     expect(report).toContain('instead: List the feature on the plans that sell it');
     expect(report).toContain("Every gate is best made a feature flag: the flag's rule says why");
-    expect(report).toContain('On the page they are never a security check:\nthe server always checks again.');
+    expect(report).toContain("On the page they are never a security check:\nyour server must check again (with a flag or the server Actor's privileges).");
     expect(report).toContain('bridge-gate-exception');
   });
 });

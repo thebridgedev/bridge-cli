@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.0-alpha.28] - 2026-12-23
+
+### Changed
+
+- **`bridge check gates` says who checks again.** On the page the signed-in person's role and privileges are never a security check: your server must check again (with a flag or the server Actor's privileges). The report and the role finding's advice used to say "the server always checks again", which read as if Bridge checked the developer's own endpoints.
+
 ## [1.0.0-alpha.27] - 2026-12-23
 
 ### Changed
