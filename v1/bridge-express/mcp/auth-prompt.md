@@ -4,7 +4,7 @@ How `@nebulr-group/bridge-express` 1.0 decides who may call a route: the middlew
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 Two things are not gates and are not flags: **numbers** are plan limits (`requireQuota` on the backend, `<QuotaGate>` in the browser), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -21,7 +21,7 @@ In Express, a route is gated by a rule with `featureFlag`, by `requireFlag('…'
 | Only a person's token, or only a key | `bridge.require(req, { accept: 'jwt' })` / `{ accept: 'api_token' }` |
 | One specific record ("only the author edits it") | App code, comparing the record's owner with `actor.personId` |
 
-The Actor carries no role and no privileges, on purpose: there is nothing in it to gate on.
+The Actor carries the caller's `role` and `privileges`, from the verified credential (a job and a key have no role): for display and your own choices, such as showing the role in a response. Every gate is best made a feature flag: the flag's rule says why (a privilege, a plan feature or a rollout), and it can be changed in the dashboard without a code change.
 
 ## What the middleware checks
 
@@ -78,6 +78,8 @@ app.get('/notes/:id', async (req, res, next) => {
 | `personId` | The person behind the call (also for a personal key), or null |
 | `workspaceId` | The workspace the call acts in, or null when the credential names none |
 | `sessionId`, `appId`, `standing` | The sign-in session, the app, the workspace's standing (`active`, …) |
+| `email` | The person's email, or null for a key or a job |
+| `role`, `privileges` | The person's role (null for a job and every key) and the caller's privileges, from the verified credential: for display and your own choices (such as showing the role next to the person's name), never a security check on the page (the server always checks again); they change at the next token renewal (minutes), not at once |
 
 `bridge.actorOf(req)` is null on a public route nobody signed in to.
 

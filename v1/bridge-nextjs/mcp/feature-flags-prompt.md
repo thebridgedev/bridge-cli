@@ -4,7 +4,7 @@ You are adding **feature flags** to a Next.js app (App Router) that uses `@nebul
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, a route handler: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** A link, a page, a button, a route handler: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` and `useQuota` in the browser, a held unit on the server: `bridge guide nextjs billing`), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -90,7 +90,7 @@ const reports = useFlag('reports');          // reports.value, reports.reason
 const theme = useFlag('theme', 'light');     // a string flag, with its fallback
 ```
 
-`flags` is the store of every result and `flagsStatus` says whether they have loaded (read them with `useStore`; for a loading state only, never to work around a gate). Values a rule may read that the page knows, such as a country, go in `hints={{ country: 'SE' }}` on `<BridgeBootstrap>`; who the person is always comes from their token, never from a hint.
+`flags` is the store of every result and `flagsStatus` says whether they have loaded (read them with `useStore`; for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from the two hints functions: on the server `bridgeMiddleware({ rules, hints: async (request, actor) => ... })` (`actor` null for a visitor; called at most once per request before React, possibly on the edge, so keep it quick and cache per workspace; give it to `register({ hints })` too so route handlers and `bridge.require` use it), in the browser `<BridgeBootstrap hints={async ({ workspace }) => ...}>` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
 
 ## On the server
 
@@ -156,7 +156,7 @@ The facts a rule may read, from the token and Billing:
 | `bridge:billing.entitlement.<feature>` | the workspace's plan includes the feature: `eq true` |
 | `user.email` (`bridge:email`), `user.id` (`bridge:user`) | named people |
 | `tenant.id` (`bridge:workspace`) | named workspaces |
-| your hints | values the page passes in `hints` |
+| your hints | values from the hints functions (`bridgeMiddleware({ hints })`, `<BridgeBootstrap hints>`), or a page's `setHints` |
 
 - **A feature a plan sells**: list it on the plan (CLI `bridge plan feature add <plan> <feature>`, MCP `add_plan_feature`) and rule the flag `bridge:billing.entitlement.<feature> eq true`. The rule never names a plan, so changing what a plan sells is one edit on the plan.
 - **Who someone is**: a privilege rule (`privileges contains reports:read`). Read the app's real roles and privileges first (CLI `bridge role list`, `bridge privilege list`; MCP `list_roles`, `list_privileges`). A role rule is for when the developer means the role itself.

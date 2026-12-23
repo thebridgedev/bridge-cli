@@ -4,7 +4,7 @@ You are adding **feature flags** to a SvelteKit app that uses `@nebulr-group/bri
 
 ## The one rule for app code
 
-**Every gate in app code is a flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads a role, a privilege list, the plan or a plan feature to decide what someone may see or do.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
 
 Two things are not gates and are not flags: **numbers** are plan limits (`<QuotaGate>` and `useQuota` in the browser, `meter()` on the server: `bridge guide svelte billing`), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -98,30 +98,29 @@ const reports = useFlag('reports');          // reports.value, reports.reason (r
 const theme = flag('theme', 'light');        // a store: $theme
 ```
 
-`flags` is the store of every result and `flagsStatus` says whether they have loaded (for a loading state only, never to work around a gate). Values a rule may read that the page knows, such as a country, go in `bridgeBootstrap({ hints: { country: 'SE' } })`; who the person is always comes from their token, never from a hint.
+`flags` is the store of every result and `flagsStatus` says whether they have loaded (for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from the two hints functions: on the server `bridgeHandle({ rules, hints: async (event, actor) => ... })` (`actor` null for a visitor; called at most once per request, keep it quick and cache per workspace), in the browser `bridgeBootstrap({ hints: async ({ workspace }) => ... })` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
 
 ## On your server
 
+When the SvelteKit app has a `hooks.server.ts` (`bridge guide svelte`, step 0), the route rules gate its API routes (and, with SSR on, its form actions and server loads) the same way as pages: one rules file, given to `bridgeBootstrap` and to `bridgeHandle`.
+
 ```ts
-// src/hooks.server.ts
-import { env as publicEnv } from '$env/dynamic/public';
+// src/lib/bridge.rules.ts
+export const rules = [
+  { match: '/reports', featureFlag: 'reports', redirectTo: '/' },
+  { match: '/api/reports/*', featureFlag: 'reports' },
+];
+```
+
+```ts
+// src/hooks.server.ts (SSR on; with SSR off it is bridgeHandle({ rules }), as in `bridge guide svelte`)
 import { bridgeHandle } from '@nebulr-group/bridge-svelte/server';
+import { rules } from '$lib/bridge.rules';
 
-export const handle = bridgeHandle({ issuer: publicEnv.PUBLIC_BRIDGE_ISSUER });
+export const handle = bridgeHandle({ rules, session: true });
 ```
 
-```ts
-// src/routes/api/reports/+server.ts
-import { json } from '@sveltejs/kit';
-import { requireFlag } from '@nebulr-group/bridge-svelte/server';
-
-export const GET = async (event) => {
-  const actor = await requireFlag(event, 'reports'); // 401 without a caller, 403 while the flag is off for them
-  return json({ workspace: actor.workspaceId });
-};
-```
-
-`flagsFor(event)` gives every result for the caller. Add `event.locals.bridge` to `App.Locals` (`import type { BridgeLocals } from '@nebulr-group/bridge-svelte/server'`). The browser calls the endpoint with `bridgeFetch`, which carries the token. A NestJS backend uses `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` instead (`bridge guide nestjs feature-flags`).
+An API route whose flag is off is refused `403` (`402` when the flag needs a plan the workspace isn't on) before it runs; a page goes to its `redirectTo`, else `403`. Inside a route, `require(event, { featureFlag: 'reports' })` gates one handler, and `flagsFor(event)` gives every result for the caller. The browser calls the endpoint with `bridgeFetch`, which carries the token. A front end with no API routes of its own: its backend gates instead, such as NestJS with `@RequireFlag` from `@nebulr-group/bridge-nestjs@alpha` (`bridge guide nestjs feature-flags`).
 
 ## The standard flags
 
@@ -158,7 +157,7 @@ The facts a rule may read, from the token and Billing:
 | `bridge:billing.entitlement.<feature>` | the workspace's plan includes the feature: `eq true` |
 | `user.email` (`bridge:email`), `user.id` (`bridge:user`) | named people |
 | `tenant.id` (`bridge:workspace`) | named workspaces |
-| your hints | values the page passes in `hints` |
+| your hints | values from the hints functions (`bridgeHandle({ hints })`, `bridgeBootstrap({ hints })`), or a page's `setHints` |
 
 - **A feature a plan sells**: list it on the plan (`bridge plan feature add <plan> <feature>`, MCP `add_plan_feature`) and rule the flag `bridge:billing.entitlement.<feature> eq true`. The rule never names a plan, so changing what a plan sells is one edit on the plan.
 - **Who someone is**: a privilege rule (`privileges contains reports:read`). Read the app's real roles and privileges first (`bridge role list`, `bridge privilege list`; MCP `list_roles`). A role rule is for when the developer means the role itself.
