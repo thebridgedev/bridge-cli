@@ -18,7 +18,7 @@ This prompt is framework-agnostic. It orchestrates discovery and confirmation; t
 
 ## Step 0 — Sign in to Bridge
 
-Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or run every command below as `npx @nebulr-group/bridge-cli@alpha …`). Run `bridge auth login` (the first time with `--server https://<the Bridge>`): it opens the Bridge's sign-in page in the browser, where the developer signs in and approves the CLI. Wait for it to finish, then `bridge auth whoami` says who is signed in and which app commands act on. If the developer has several apps, `bridge app list` and `bridge app use <id>` pick the one.
+Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or run every command below as `npx @nebulr-group/bridge-cli@alpha …`). Run `bridge auth login` (the first time with `--server https://<the Bridge>`): it opens the Bridge's sign-in page in the browser, where the developer signs in and approves the CLI. Wait for it to finish, then `bridge auth whoami` says who is signed in and which app commands act on. Then choose the app: a new login has none chosen, and every later command acts on it. `bridge app list` shows the developer's apps and `bridge app use <id>` picks one (ask which when there are several); with none for this project, `bridge app create --name "<project name>"` makes one and chooses it.
 
 **Connected through the Bridge MCP server instead?** Skip the login: the connection is already signed in to one app. Every CLI step below has a tool; use the tool and do not translate by hand.
 

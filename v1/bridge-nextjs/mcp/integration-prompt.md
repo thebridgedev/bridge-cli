@@ -45,7 +45,7 @@ The server reads `NEXT_PUBLIC_BRIDGE_ISSUER` too (or `BRIDGE_ISSUER` when it is 
 
 Use the dev server's real address (`http://localhost:3000` unless the project says otherwise). Open the app on `localhost`, never `127.0.0.1`: the session takes `127.0.0.1` for another site.
 
-**CLI**, in the project root, after `bridge auth login` and `bridge app use <id>`:
+**CLI**, in the project root, after `bridge auth login` and choosing the app (`bridge app list`, then `bridge app use <id>` for one the developer has, or `bridge app create --name "<name>"` for a new one, which it chooses):
 
 ```bash
 bridge app setup --url http://localhost:3000 --dotenv .env.local --var NEXT_PUBLIC_BRIDGE_ISSUER
@@ -135,7 +135,7 @@ import { bridgeMiddleware } from '@nebulr-group/bridge-nextjs/server';
 import { rules } from './rules';
 
 export const proxy = bridgeMiddleware({ rules });
-export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'] };
+export const config = { matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2?)$).*)'] };
 ```
 
 **`instrumentation.ts`**:
@@ -148,7 +148,7 @@ That is the integration. What each piece does:
 
 - **`<BridgeBootstrap>`** renders the app once Bridge is ready, starts flags and Live updates, follows the email links, and renders the "Confirm it is you" and upgrade dialogs. It brings its own `<Suspense>` boundary: add none around it, and leave the app's `cacheComponents` setting as the starter made it (on in a fresh Next.js 16 app; the package builds either way). Write no ready-state logic of your own; put the navigation and the shell inside it.
 - **Everything is protected by default** (`defaultAccess: 'protected'`). The sign-in pages under `/auth` are always reachable; open other pages with `public: true` rules. In an app that already has pages, ask the developer which of them need sign-in: a page that was open before stays open (`public: true`) unless they say otherwise. A signed-out visitor on a protected page goes to `/auth/sign-in?redirectUri=…` before the page renders, and comes back to it afterwards.
-- **The proxy** holds the sign-in session (its routes are `/auth/session/start`, `/callback`, `/token`, `/workspace`, `/sign-out`), renews it, decides every page load by the rules before anything renders, and passes the person's token on to route handlers, server components and server actions. Its matcher must cover every page, every route handler and `/auth/session/*`: keep the one above. A route the proxy did not see refuses a request that carries the session's cookies (`misconfigured`).
+- **The proxy** holds the sign-in session (its routes are `/auth/session/start`, `/callback`, `/token`, `/workspace`, `/sign-out`), renews it, decides every page load by the rules before anything renders, and passes the person's token on to route handlers, server components and server actions. Its matcher must cover every page, every route handler and `/auth/session/*`: keep the one above. It leaves out Next.js's own files and the images and fonts in `public/` (`/next.svg`, `/logo.png`), so they load for everyone, signed in or not; without that a visitor gets `401` for them and the open pages show broken images. Keep such files in `public/` and never give a route handler a path ending in one of those extensions.  A route the proxy did not see refuses a request that carries the session's cookies (`misconfigured`).
 - **`instrumentation.ts`** makes the server's Bridge as the server starts. A server without `BRIDGE_APP_KEY` or `BRIDGE_SESSION_SECRET` stops with a message naming the missing setting; `next build` never needs them.
 - **The styles import** gives Bridge's components their structure and default look. Keep it, also with Tailwind or a component library, and import it before the app's own stylesheet; make it match the app with `--bridge-*` tokens (step 5).
 - **The `[[...path]]` page** serves every sign-in page: `/auth/sign-in`, `/auth/sign-up`, `/auth/verify-email`, `/auth/forgot-password`, `/auth/set-password`, `/auth/invite`, `/auth/workspaces`, `/auth/magic-link`, `/auth/passkey-setup`, and, signed in, `/auth/profile` (the person's details and Security settings), `/auth/security` and `/auth/team`. Any other address under `/auth` renders nothing, so the app's own 404 shows.

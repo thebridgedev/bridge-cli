@@ -30,7 +30,7 @@ The issuer is public: it names the app and gives no access. It goes in `.env` un
 
 Use the dev server's real address (Vite's is `http://localhost:5173`).
 
-**CLI**, in the project root, after `bridge auth login` and `bridge app use <id>`:
+**CLI**, in the project root, after `bridge auth login` and choosing the app (`bridge app list`, then `bridge app use <id>` for one the developer has, or `bridge app create --name "<name>"` for a new one, which it chooses):
 
 ```bash
 bridge app setup --url http://localhost:5173 --var VITE_BRIDGE_ISSUER
