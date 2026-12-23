@@ -31,7 +31,7 @@ The rule's attributes are Bridge's: `privileges`, `user.role`, `user.id`, `user.
 |---|---|---|---|
 | SvelteKit (`@nebulr-group/bridge-svelte`) | a route rule `{ match: '/reports', featureFlag: 'reports', redirectTo: '/' }` in `bridgeBootstrap()`, or `requireFlag('reports', { redirectTo: '/' })` in one page's `load` | `<FeatureFlag key="reports">…</FeatureFlag>` (`upgrade` for a plan-sold feature) | `useFlag('reports')` (`.value`, `.reason`), `flag('theme', 'light')` (a store) |
 | SvelteKit server (`@nebulr-group/bridge-svelte/server`) | `requireFlag(event, 'reports')` in a `+server.ts` | — | `flagsFor(event)` |
-| NestJS (`@nebulr-group/bridge-nestjs`) | `@RequireFlag('reports')` on the handler (also `{ any: [...] }`, `{ all: [...] }`), or a route rule with `featureFlag` | — | `@Flag('page-size', 20)` parameter, `@Flags()`, `BridgeService.flags(request)`; `BridgeService.visitorFlags()` on a `@Public()` route |
+| NestJS (`@nebulr-group/bridge-nestjs`) | `@RequireFlag('reports')` on the handler (also `{ any: [...] }`, `{ all: [...] }`), or a route rule with `featureFlag` | — | `@Flag('page-size', 20)` parameter, `@Flags()`, `BridgeService.flags(request)`; `BridgeService.flags.forVisitor()` for a caller who is not signed in |
 | Any other JavaScript app (`@nebulr-group/bridge-auth-core`) | your router's guard calling `bridge.flags.enabled('reports')` | `bridge.flags.subscribe(render)` | `bridge.flags.get('theme', 'light')`, `bridge.flags.reason('reports')` |
 | Its server (`@nebulr-group/bridge-auth-core/server`) | `(await bridge.flags.forRequest(request)).enabled('reports')` | — | `bridge.flags.forVisitor()` for a caller who is not signed in |
 
@@ -62,7 +62,7 @@ Install CLI 1.0 (`npm install -g @nebulr-group/bridge-cli@alpha`, or `npx @nebul
 
 Track as you work:
 - **`[project-name]`**: folder name and/or `package.json` name for each project
-- **`[identity-source]`**: who the flags are worked out for: the signed-in person (Bridge sign-in), or visitors (flags whose rules don't depend on who is signed in)
+- **`[identity-source]`**: who the flags are worked out for: the signed-in person (Bridge sign-in), or visitors (only flags with no rule; any rule waits for sign-in)
 - **`[what-i-actually-did]`**: high-level outcomes
 - **`[what-i-changed]`**: every package installed, file modified, env var set, flag created
 - **`[footprint]`**: as you make each edit, note its file and its changes, whether the file is new, and whether you modified any of the developer's existing code
@@ -90,7 +90,7 @@ I found:
 Which should I wire flags into? (all / by number)
 ```
 
-Wait for confirmation. **Who are the flags for?** In 1.0 a flag is worked out for the signed-in person. A page visitors see before signing in can read only the flags whose rules don't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments); ask only when the feature is on a public page.
+Wait for confirmation. **Who are the flags for?** In 1.0 a flag is worked out for the signed-in person. Signed-out visitors see only flags with no rule; any rule waits for sign-in, whatever it reads (a privilege, role, user, workspace, plan, country or email, a segment or a percentage rollout). So a flag on a page visitors see before signing in gets no rule: on for everyone, or off. Ask only when the feature is on a public page.
 
 ## Step 3 — Read the app
 
@@ -212,7 +212,7 @@ bridge flag create analytics --when "bridge:billing.entitlement.analytics eq tru
 bridge flag create new-editor --when "tenant.id in <workspace id>" --rollout 25
 ```
 
-(MCP: `create_feature_flag` with the same rule.) Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
+(MCP: `create_feature_flag` with the same rule.) Signed-out visitors see only flags with no rule; any rule waits for sign-in. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 
 **Order:** frontend first, then backend.
 
