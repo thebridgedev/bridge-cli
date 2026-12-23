@@ -13,7 +13,7 @@ Who may do what inside a customer's workspace. A **role** (Owner, Admin, Editorâ
 | How much do they get (projects, seats, exports)? | the **plan** | payments |
 | May they change this one record? | the app's own code | â€” |
 
-Access by who someone is is best made a flag rule: `privileges contains "reports:read"` keeps working when roles are renamed or reshuffled, and `user.role eq "ADMIN"` is for when the developer means the role itself. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again. A role never stands in for a plan ("Pro users are Admins") and a plan never stands in for a role.
+Access by who someone is is best made a flag rule: `privileges contains "reports:read"` keeps working when roles are renamed or reshuffled, and `user.role eq "ADMIN"` is for when the developer means the role itself. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges). A role never stands in for a plan ("Pro users are Admins") and a plan never stands in for a role.
 
 ## Start from what is there
 

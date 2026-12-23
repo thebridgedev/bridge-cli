@@ -4,7 +4,7 @@ How `@nebulr-group/bridge-express` 1.0 decides who may call a route: the middlew
 
 ## The one rule for app code
 
-**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: the server always checks again.
+**Every gate is best made a feature flag.** A link, a page, a button, an endpoint: if some people get it and others do not, the code asks a flag, and the flag's rule says why: a privilege (`privileges contains users:write`), a plan feature (`bridge:billing.entitlement.analytics eq true`) or a rollout. App code never reads the plan or a plan feature to decide what someone may see or do, and a flag's rule can be changed in the dashboard without a code change. The signed-in person's role and privileges are also available to app code, for display and your own choices. On the page they are never a security check: your server must check again (with a flag or the server Actor's privileges).
 
 Two things are not gates and are not flags: **numbers** are plan limits (`requireQuota` on the backend, `<QuotaGate>` in the browser), and **permission on one specific record** stays in app code ("only the author edits their post").
 
@@ -79,7 +79,7 @@ app.get('/notes/:id', async (req, res, next) => {
 | `workspaceId` | The workspace the call acts in, or null when the credential names none |
 | `sessionId`, `appId`, `standing` | The sign-in session, the app, the workspace's standing (`active`, …) |
 | `email` | The person's email, or null for a key or a job |
-| `role`, `privileges` | The person's role (null for a job and every key) and the caller's privileges, from the verified credential: for display and your own choices (such as showing the role next to the person's name), never a security check on the page (the server always checks again); they change at the next token renewal (minutes), not at once |
+| `role`, `privileges` | The person's role (null for a job and every key) and the caller's privileges, from the verified credential: for display and your own choices (such as showing the role next to the person's name), never a security check on the page: your server must check again (with a flag or the server Actor's privileges); they change at the next token renewal (minutes), not at once |
 
 `bridge.actorOf(req)` is null on a public route nobody signed in to.
 
