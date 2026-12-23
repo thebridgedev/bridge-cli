@@ -205,7 +205,7 @@ PLACEHOLDER: paywall-off-file, paywall-off-setting (MESSAGE 2)
 
 PLACEHOLDER: identity-source (MESSAGE 3)
   Who the flags are worked out for: the signed-in person (Bridge sign-in),
-  or visitors (flags whose rules don't depend on who is signed in).
+  or visitors (only flags with no rule; any rule waits for sign-in).
 
 HOW TO COUNT THE FOOTPRINT (used by footprint, see-every-change, what-i-changed)
   - Count only the changes YOU made in this session, from your own record of

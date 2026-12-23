@@ -35,7 +35,7 @@ Product questions. Ask, wait, never guess.
 2. **If a plan sells it: which plans?** The answer goes on the plans' features lists, not into the rule.
 3. **If it depends on who someone is: what may they do that others may not?** Ask in the app's verbs ("manage billing", "see reports"). That names a privilege; the roles guide covers creating one.
 4. **What do people without it see?** Nothing at all, the old version, or, when the plan is the reason, an upgrade prompt they can click.
-5. **Is it on a page people see before they sign in?** Then its rule must not depend on who is signed in (no privilege, role, user, workspace or plan).
+5. **Is it on a page people see before they sign in?** Then give it no rule: on for everyone, or off.
 6. **Should it switch on or off by itself at a set time?**
 
 ## Decide yourself
@@ -45,7 +45,7 @@ Product questions. Ask, wait, never guess.
 - **A feature a plan sells: add it to the plan (`bridge plan feature add`), then rule on `bridge:billing.entitlement.<feature> eq true`.** Reason: the plan page, the upgrade dialog and the flag all read one list, and no rule names a plan.
 - **Who someone is: rule on a privilege (`privileges contains "reports:read"`) before a role (`user.role eq "ADMIN"`).** Reason: a privilege rule survives renamed or reshuffled roles. Use the full privilege key: `contains` matches a whole key, never part of one.
 - **An admin-only page is a flag route rule, not a check on the page.** Reason: the rule is changed in one place, and the server reads the same one.
-- **A flag for visitors reads nothing about who they are.** Reason: a visitor who is not signed in gets a flag only when its rule, segments included, names no privilege, role, user, workspace or plan; every other flag gives a visitor its fallback. Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
+- **A flag for visitors has no rule.** Reason: signed-out visitors see only flags with no rule; any rule waits for sign-in, whatever it reads (a privilege, role, user, workspace, plan, country or email, a segment or a percentage rollout); every flag with a rule gives a visitor its fallback. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 - **Write rules only on the facts below, by their exact names.** Reason: a rule on a fact Bridge does not have matches nobody.
 - **Read flags through the plugin the per-framework guide names, never with a hand-written request.** Reason: a wrong address fails into "off", which looks exactly like "not bought".
 

@@ -135,7 +135,7 @@ Keys for other callers are made by the developer, in the Bridge dashboard or wit
 
 ## Public routes
 
-`public: true` in a rule opens a route to everyone, keys included. A public route still reads flags: only flags whose rule doesn't depend on who is signed in give a result; every other flag gives its fallback. A webhook receiver is public and checked by its signature instead (team guide).
+`public: true` in a rule opens a route to everyone, keys included. A public route still reads flags: signed-out visitors see only flags with no rule; any rule waits for sign-in. Every other flag gives its fallback. A webhook receiver is public and checked by its signature instead (team guide).
 
 ## Sign-in itself happens in the frontend
 

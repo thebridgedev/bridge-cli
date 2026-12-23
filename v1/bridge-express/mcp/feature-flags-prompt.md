@@ -19,7 +19,7 @@ A flag Bridge has no result for is off (or gives the fallback you pass), so gate
 | Several flags | `featureFlag: { any: ['a', 'b'] }` or `{ all: [...] }` (also `requireFlag({ all: [...] })`) |
 | A check inside a handler | `bridge.require(req, { featureFlag: 'key' })` |
 | A value inside the handler (a page size, a variant) | `(await bridge.flags.forRequest(req)).get('key', fallback)` |
-| Code with no request, for anyone (startup, a public job) | `bridge.flags.forVisitor(hints)`: flags whose rules don't depend on who is signed in |
+| Code with no request, for anyone (startup, a public job) | `bridge.flags.forVisitor()`: flags with no rule only (any rule waits for sign-in) |
 | A scheduled job or admin task for one workspace | `bridge.flags.forWorkspace(workspaceId)` and `bridge.quota(metric, { workspace })`, with the app key |
 
 A key reaches a route only through a rule's `featureFlag` (or `bridge.require` on a route a rule makes public): the middleware decides before the route runs and cannot see a `requireFlag` further down (auth guide).
@@ -96,7 +96,7 @@ bridge flag create new-editor --when "privileges contains notes:write" --rollout
 bridge flag create reports-page-size --type number --on-value 50 --off-value 20
 ```
 
-Signed-out visitors can read a flag only when its rules don't depend on who is signed in, so don't put customer or plan names in a flag's key. A flag that is on can be read by anyone, so keep secrets out of flag keys and values.
+Signed-out visitors see only flags with no rule; any rule waits for sign-in. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 
 Rules read the caller as Bridge knows them (`privileges`, `user.*`, `tenant.*`) and the workspace's billing (`bridge:billing.entitlement.<feature>`, `bridge:billing.quota.<metric>.limit`, `.used`, `.remaining`). A feature a plan sells is listed on the plan (`bridge plan feature add <plan> <feature>`, MCP `add_plan_feature`) and the flag's rule names `bridge:billing.entitlement.<feature> eq true`, never a plan. Read the app's real roles and privileges before writing a privilege rule (`bridge role list`, `bridge privilege list`; MCP `list_roles`, `list_privileges`). Never pass a fact the caller supplied as if it were true.
 
@@ -105,13 +105,13 @@ Rules read the caller as Bridge knows them (`privileges`, `user.*`, `tenant.*`) 
 There is nothing to keep current. For each request the middleware asks Bridge for the caller's results, once, and every read in that request shares the answer. A flag turned off, a rule changed or a plan upgraded in Bridge applies from the next request: no restart, no cache to clear. Bridge sends no webhook for flag changes, and the server needs none.
 
 - **Signed-in callers and keys:** asked per request, never kept across requests.
-- **Visitors** (a public route with no credential, or `flags.forVisitor()`): only flags whose rules don't depend on who is signed in give a result.
+- **Visitors** (a public route with no credential, or `flags.forVisitor()`): signed-out visitors see only flags with no rule; any rule waits for sign-in.
 - **A long-running job:** ask again at each unit of work instead of keeping one `FlagSet` for the job's life.
 - **When Bridge cannot answer:** every flag gives its fallback, so a gate stays closed (`403 FEATURE_OFF`).
 
 ## Flags on a public route
 
-A signed-out visitor gets every flag that is on and whose rule doesn't depend on who is signed in (no privilege, role, user, workspace or plan in the rule or its segments). On a public route any other flag is absent: a gate on it refuses and a read gives its fallback.
+A signed-out visitor gets every flag that is on for everyone or on with no rule. Signed-out visitors see only flags with no rule; any rule waits for sign-in. That holds for every rule, whatever it reads (a privilege, role, user, workspace, plan, country or email, a segment or a percentage rollout). On a public route any other flag is absent: a gate on it refuses and a read gives its fallback.
 
 ```ts
 // rules: [{ match: '/banner', public: true }]
@@ -121,7 +121,7 @@ app.get('/banner', async (req, res) => {
 });
 ```
 
-For code with no request: `bridge.flags.forVisitor({ country: 'SE' })` with facts your server knows.
+For code with no request: `bridge.flags.forVisitor()` gives the same flags a visitor gets.
 
 ## A scheduled job: one workspace, no request
 
