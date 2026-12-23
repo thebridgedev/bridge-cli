@@ -37,7 +37,7 @@ const rules = [
 
 - The first rule whose `match` fits decides. `match` is an exact path, a path with `*` (any run of characters), or a `RegExp`.
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: `auth.afterSignIn` when signed in, else sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public: MCP `update_feature_flag` with `public: true`, or CLI `bridge flag update <key> --public`. A new flag can be made public as it is created: `create_feature_flag` with `public: true`, or `bridge flag create <key> --public`.
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. Signed-out visitors see only flags with no rule; any rule waits for sign-in. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 - The guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 - Keep the array outside the component (or memoise it).
@@ -80,7 +80,7 @@ const reports = useFlag('reports');          // reports.value, reports.reason
 const theme = useFlag('theme', 'light');     // a string flag, with its fallback
 ```
 
-Outside a component, `flag(key, fallback)` is the same as a store (`subscribe`). `flags` is the store of every result and `flagsStatus` says whether they have loaded (`useStore(flagsStatus)`; for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from `<BridgeBootstrap hints={async ({ workspace }) => ...}>` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch; fixed values work too and go with the first load). A route whose data needs protecting is decided by your server's API with its own hints (`bridge.flags.forRequest(request, hints)` in auth-core's server). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
+Outside a component, `flag(key, fallback)` is the same as a store (`subscribe`). `flags` is the store of every result and `flagsStatus` says whether they have loaded (`useStore(flagsStatus)`; for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from `<BridgeBootstrap hints={async ({ workspace }) => ...}>` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch; fixed values work too and go with the first load). A route whose data needs protecting is decided by your server's API with its own hints (`bridge.flags.forRequest(request, hints)` in auth-core's server). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. A visitor's hints change no answer: signed-out visitors see only flags with no rule, and any rule waits for sign-in. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
 
 ## On your server
 
@@ -110,7 +110,7 @@ Who should get the feature (everyone, a share, a plan, a privilege, named people
 
 | | MCP | CLI 1.0 |
 |---|---|---|
-| Create, with a rule | `create_feature_flag` (`key`, `valueType`, `state: "on-with-rule"`, `rule`; `public: true` for visitors) | `bridge flag create <key> --when "<attribute> <operator> <value>"` (`--public` for visitors) |
+| Create, with a rule | `create_feature_flag` (`key`, `valueType`, `state: "on-with-rule"`, `rule`) | `bridge flag create <key> --when "<attribute> <operator> <value>"` |
 | Read | `get_flag`, `list_feature_flags` | `bridge flag get <key>`, `bridge flag list` |
 | Change the rule | `update_feature_flag` | `bridge flag rule add <key> --when "…"`, `bridge flag rule set <key> --rule-file rule.json`, `bridge flag rule clear <key>` |
 | On, off, back | `toggle_feature_flag` | `bridge flag on <key>`, `bridge flag off <key>` (the kill switch, keeps the rule), `bridge flag restore <key>` |
@@ -136,4 +136,4 @@ The facts a rule may read, from the token and Billing:
 
 - It never turns on: its state and rule (CLI `bridge flag get <key>`, MCP `get_flag`), and what the rule gives for the person's facts (CLI `bridge flag eval <key> --context '…'`, MCP `evaluate_feature_flag`).
 - On for some and not others: the rule reads something the person lacks, such as a privilege or a plan feature.
-- A signed-out visitor never sees it: the flag is not public (MCP `update_feature_flag` with `public: true`, CLI `bridge flag update <key> --public`).
+- A signed-out visitor never sees it: it has a rule. Signed-out visitors see only flags with no rule; any rule waits for sign-in. A visitor gets the fallback until they sign in.

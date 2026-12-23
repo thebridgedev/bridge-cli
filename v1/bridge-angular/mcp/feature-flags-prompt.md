@@ -41,7 +41,7 @@ provideBridge({
 - The rules guard every route the app has, with no `canActivate` to add: `provideBridge` runs them on every navigation.
 - The first rule whose `match` fits decides. `match` is an exact path, a path with `*`, or a `RegExp`.
 - `featureFlag` takes `'key'`, `{ any: [...] }` or `{ all: [...] }`. While it is off, the person goes to `redirectTo` (default: the home page after sign-in).
-- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. A flag a signed-out visitor reads must be public (`bridge flag update <key> --public`).
+- A rule may carry `public: true` and `featureFlag` together: no session needed, and the page still closes while the flag is off. Signed-out visitors see only flags with no rule; any rule waits for sign-in. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 - The guard runs again when the session or the flags change, so a flag turned off in Bridge closes an open page within about a second.
 - Adding a flag to a path that already has a rule is an edit of that rule, not a new one.
 
@@ -123,7 +123,7 @@ export class Dashboard {
 }
 ```
 
-Make them in a component field. `flags` is the signal of every result and `flagsStatus` says whether they have loaded (for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from the two hints functions: in the browser `provideBridge({ hints: async ({ workspace }) => ... })` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch), and with server-side rendering `bridgeSession({ hints: async (req, actor) => ... })` in `server.ts` (`actor` null for a visitor; called at most once per request, keep it quick and cache per workspace). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
+Make them in a component field. `flags` is the signal of every result and `flagsStatus` says whether they have loaded (for a loading state only, never to work around a gate). Values a rule may read (hints, such as `betaEnrolled`) that decide a route come from the two hints functions: in the browser `provideBridge({ hints: async ({ workspace }) => ... })` (`workspace` is `{ id }`, or null for a visitor; called before the first flag load and at every workspace switch), and with server-side rendering `bridgeSession({ hints: async (req, actor) => ... })` in `server.ts` (`actor` null for a visitor; called at most once per request, keep it quick and cache per workspace). `getBridge().flags.setHints(...)` is for things that change on a page and never affects a route rule. Browser hints can be changed by the visitor, so a route that protects data is decided on the server with the server's hints. Who the person is always comes from their token, never from a hint; keys starting with `bridge:` are left out. A visitor's hints change no answer: signed-out visitors see only flags with no rule, and any rule waits for sign-in. Example: the flag `dashboard-preview` with the rule `betaEnrolled eq true`, and the server hints `{ betaEnrolled: actor?.workspaceId ? await db.isBetaEnrolled(actor.workspaceId) : false }`. If a hints function throws or takes longer than `hintsTimeoutMs` (2000), the route is decided without the app's hints (it stays closed).
 
 ## On your API
 
@@ -154,7 +154,6 @@ Who should get the feature (everyone, a share, a plan, a privilege, named people
 | On, off, back | `toggle_feature_flag` | `bridge flag on <key>`, `bridge flag off <key>` (the kill switch, keeps the rule), `bridge flag restore <key>` |
 | Who gets it, for given facts | `evaluate_feature_flag` | `bridge flag eval <key> --context '{"bridge:billing.entitlement.analytics":true}'` |
 | Later, at a time | `set_flag_schedule` | `bridge flag schedule set <key> --at <time> --state on` |
-| Readable by visitors | `update_feature_flag` | `bridge flag update <key> --public` |
 
 A flag has three states: `off` (everyone gets the off value), `on` (everyone gets the on value) and `on-with-rule` (the rule decides). A rule is ordered branches of AND-ed conditions; the first match wins and everyone else gets the off value. `--when` builds a one-branch rule; repeat it to AND conditions, add `--rollout <percent>` for a share. A share under 100 needs an identity, which a signed-in person has.
 
@@ -175,4 +174,4 @@ The facts a rule may read, from the token and Billing:
 
 - The flag never turns on: `bridge flag get <key>` (MCP `get_flag`) shows its state and rule; `bridge flag eval <key> --context '…'` (MCP `evaluate_feature_flag`) with the person's facts shows what the rule gives.
 - On for some and not others: the rule reads something the person lacks; look at their privileges (`bridge member get <member>`) or the plan's features (`bridge plan get <plan>`).
-- A signed-out visitor never sees it: the flag is not public (`bridge flag update <key> --public`).
+- A signed-out visitor never sees it: it has a rule. Signed-out visitors see only flags with no rule; any rule waits for sign-in. A visitor gets the fallback until they sign in.

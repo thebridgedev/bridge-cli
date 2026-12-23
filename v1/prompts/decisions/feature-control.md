@@ -35,7 +35,7 @@ Product questions. Ask, wait, never guess.
 2. **If a plan sells it: which plans?** The answer goes on the plans' features lists, not into the rule.
 3. **If it depends on who someone is: what may they do that others may not?** Ask in the app's verbs ("manage billing", "see reports"). That names a privilege; the roles guide covers creating one.
 4. **What do people without it see?** Nothing at all, the old version, or, when the plan is the reason, an upgrade prompt they can click.
-5. **Is it on a page people see before they sign in?** Then it must be a public flag.
+5. **Is it on a page people see before they sign in?** Then give it no rule: on for everyone, or off.
 6. **Should it switch on or off by itself at a set time?**
 
 ## Decide yourself
@@ -45,7 +45,7 @@ Product questions. Ask, wait, never guess.
 - **A feature a plan sells: add it to the plan (`bridge plan feature add`), then rule on `bridge:billing.entitlement.<feature> eq true`.** Reason: the plan page, the upgrade dialog and the flag all read one list, and no rule names a plan.
 - **Who someone is: rule on a privilege (`privileges contains "reports:read"`) before a role (`user.role eq "ADMIN"`).** Reason: a privilege rule survives renamed or reshuffled roles. Use the full privilege key: `contains` matches a whole key, never part of one.
 - **An admin-only page is a flag route rule, not a check on the page.** Reason: the rule is changed in one place, and the server reads the same one.
-- **Public only when a visitor must see it.** Reason: a flag is private by default, and a visitor who is not signed in gets its fallback; `--public` lets visitors read it, so its rule must not depend on who someone is.
+- **A flag for visitors has no rule.** Reason: signed-out visitors see only flags with no rule; any rule waits for sign-in, whatever it reads (a privilege, role, user, workspace, plan, country or email, a segment or a percentage rollout); every flag with a rule gives a visitor its fallback. A flag on for everyone can be read by anyone, so keep secrets, customer names and plan names out of flag keys and values.
 - **Write rules only on the facts below, by their exact names.** Reason: a rule on a fact Bridge does not have matches nobody.
 - **Read flags through the plugin the per-framework guide names, never with a hand-written request.** Reason: a wrong address fails into "off", which looks exactly like "not bought".
 
@@ -91,7 +91,6 @@ Operators: `eq`, `neq`, `contains`, `not_contains`, `in`, `not_in`, `gt`, `lt`, 
 | A share of the people it matches | `create_feature_flag` | `--rollout 25` with `--when` |
 | Add a branch to an existing rule | `update_feature_flag` | `bridge flag rule add <key> --when "…" --value …` |
 | A whole rule as JSON | `update_feature_flag` | `bridge flag rule set <key> --rule-file rule.json` |
-| Readable by visitors | `create_feature_flag` / `update_feature_flag` | `bridge flag create <key> --public`, `bridge flag update <key> --private` |
 | On for everyone now; off (the kill switch); back | `toggle_feature_flag` | `bridge flag on <key>`, `bridge flag off <key>`, `bridge flag restore <key>` |
 | Add the feature to the plans that sell it | `add_plan_feature` | `bridge plan feature add pro analytics=Analytics` |
 | Check who gets what | `evaluate_feature_flag` | `bridge flag eval analytics --context '{"bridge:billing.entitlement.analytics":true}'` |
